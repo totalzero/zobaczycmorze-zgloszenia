@@ -25,8 +25,8 @@ SECRET_KEY = 'django-insecure-8#t&#dnmk!emyxic15-hu!v_3po0&^&o4#sv_&smk*@vvba%!r
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
-
+ALLOWED_HOSTS = ['127.0.0.1', 'kacper180.mikrus.xyz']
+CSRF_TRUSTED_ORIGINS = ['http://0.0.0.0:30180', 'https://kacper180.mikrus.xyz']
 
 # Application definition
 
