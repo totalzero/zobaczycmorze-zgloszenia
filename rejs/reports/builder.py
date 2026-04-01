@@ -23,18 +23,21 @@ class RaportRejsuBuilder:
 			rows.append({
 				"imie": z.imie,
 				"nazwisko": z.nazwisko,
+				"wzrok": z.wzrok,
+				"zobaczyc_morze": getattr(z, "zobaczyc_morze", ""),
 				"email": z.email,
 				"telefon": z.telefon,
 				"data urodzenia": z.data_urodzenia,
+				"wiek": "",  # będzie liczony w Excelu
 				"adres": z.adres,
 				"kod pocztowy": z.kod_pocztowy,
 				"miejscowość": z.miejscowosc,
 				"status": z.status,
-				"wzrok": z.wzrok,
 				"rola": z.rola,
 				"wachta": z.wachta.nazwa if z.wachta else "",
 				"suma_wplat": z.suma_wplat,
 				"do_zaplaty": z.do_zaplaty,
+				"uwagi": getattr(z, "uwagi", ""),
 			})
 
 		return rows
@@ -110,7 +113,7 @@ class RaportRejsuBuilder:
 
 		return rows
 
-	# ---------- CREW LIST (IMO FAL 5) ----------
+	# ---------- CREW LIST ----------
 	def build_crew_list(self):
 		rows = []
 
