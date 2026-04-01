@@ -24,11 +24,11 @@ class RaportRejsuBuilder:
 				"imie": z.imie,
 				"nazwisko": z.nazwisko,
 				"wzrok": z.wzrok,
-				"zobaczyc_morze": getattr(z, "zobaczyc_morze", ""),
+				"obecnosc na zobaczyc morze": getattr(z, "obecnosc", ""),
 				"email": z.email,
 				"telefon": z.telefon,
 				"data urodzenia": z.data_urodzenia,
-				"wiek": "",  # będzie liczony w Excelu
+				"wiek": "",  # liczony w Excelu
 				"adres": z.adres,
 				"kod pocztowy": z.kod_pocztowy,
 				"miejscowość": z.miejscowosc,
