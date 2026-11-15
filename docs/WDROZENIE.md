@@ -1,6 +1,6 @@
 # Wdrożenie: instancja testowa na kacper180.mikrus.xyz
 
-Stan na 15.11.2026. Ten plik nie zawiera sekretów. Hasło testowego administratora jest poza repozytorium, w `/root/zobaczycmorze-zgloszenia-dostep.txt` (tylko root).
+Stan na 15.11.2026 (aktualizacja po poprawkach z audytu: sekcja „Zmiany konfiguracji”). Ten plik nie zawiera sekretów. Hasło testowego administratora jest poza repozytorium, w `/root/zobaczycmorze-zgloszenia-dostep.txt` (tylko root).
 
 ## Co postawiono
 
@@ -89,6 +89,14 @@ systemctl start zobaczycmorze
 
 Uwaga: dane osobowe w bazie są szyfrowane kluczem `DJANGO_FIELD_ENCRYPTION_KEY`. Kopia bazy bez tego klucza jest bezużyteczna, a zmiana klucza bez migracji danych czyni bazę nieczytelną. Klucz trzeba przechowywać osobno, w bezpiecznym miejscu, razem z planem kopii.
 
+## Zmiany konfiguracji po poprawkach z audytu (15.11.2026)
+
+- W `.env` instancji dopisano `HTTPS=False`: od poprawki K5 przy `DEBUG=False` aplikacja domyślnie wymusza HTTPS (przekierowanie, ciasteczka secure, HSTS), a instancja testowa działa po HTTP. Kluczy nie zmieniano. Kopia `.env` sprzed zmiany: `/root/kopie/zobaczycmorze-env-przed-wdrozeniem-2026-11-15`.
+- Nowe zależności: `django-axes` (blokada logowania do panelu po 5 nieudanych próbach dla pary użytkownik + IP, IP z nagłówka `X-Real-IP` od nginx), `dj-database-url` i `psycopg` (obsługa `DATABASE_URL`). Django 5.2.19.
+- Nowe polecenia: `manage.py anonimizuj_dane [--dry-run]` (retencja, okresy `RETENCJA_*` w `.env`) i `manage.py zaszyfruj_ponownie` (rotacja klucza pól). Na produkcji `anonimizuj_dane` uruchamiać z crona raz dziennie, dopiero gdy fundacja ustali okresy retencji. Na instancji testowej crona nie dodano.
+- Skrypt wdrożenia trzeba uruchamiać z katalogu dostępnego dla użytkownika `django` (np. `cd / && /usr/local/bin/zobaczycmorze-deploy.sh`); uruchomiony z `/root/...` przerywa się na kopii bazy.
+- Przyciski PayU pokazują się tylko przy komplecie kluczy; webhook bez `WEBHOOK_SECRET` odpowiada 503.
+
 ## Wynik `manage.py check --deploy`
 
 Cztery ostrzeżenia, wszystkie związane z brakiem HTTPS:
@@ -98,7 +106,7 @@ Cztery ostrzeżenia, wszystkie związane z brakiem HTTPS:
 - W012: `SESSION_COOKIE_SECURE` nie jest włączone,
 - W016: `CSRF_COOKIE_SECURE` nie jest włączone.
 
-Na HTTP tych opcji włączyć się nie da (ciasteczka „secure” nie działałyby i logowanie przestałoby działać). Obecny `settings.py` nie ma też tych opcji ani `SECURE_PROXY_SSL_HEADER` do ustawienia z `.env`.
+Na HTTP tych opcji włączyć się nie da (ciasteczka „secure” nie działałyby i logowanie przestałoby działać), dlatego instancja testowa ma `HTTPS=False`. Po przejściu na HTTPS wystarczy usunąć tę linię: wtedy wszystkie cztery opcje i `SECURE_PROXY_SSL_HEADER` włączają się same, a `check --deploy` zgłasza tylko W005 i W021 (HSTS dla subdomen i preload, celowo wyłączone; można włączyć `SECURE_HSTS_INCLUDE_SUBDOMAINS` i `SECURE_HSTS_PRELOAD` w `.env`).
 
 ## Jak dojść do HTTPS
 
@@ -110,18 +118,18 @@ Ograniczenie Mikrusa: po IPv4 publicznie dostępne są tylko porty 10180, 20180 
 2. Subdomena z panelu Mikrusa (np. darmowe subdomeny z proxy HTTPS, które Mikrus oferuje dla portów usług) wskazująca na port 30180. Do sprawdzenia w panelu, czy jest dostępna dla tego serwera.
 3. Hosting docelowy fundacji (zakomentowane w `settings.py` ślady wskazują na `zobaczycmorze.pl/zgloszenia`), jeśli tam ma ostatecznie działać aplikacja.
 
-Po uzyskaniu HTTPS trzeba w kodzie dodać czytanie z `.env` (lub ustawić na stałe dla produkcji): `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` (nginx już przekazuje ten nagłówek), `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`. W `.env` zmienić `SITE_URL`, `ALLOWED_HOSTS` i `CSRF_TRUSTED_ORIGINS` na adres `https://…`.
+Po uzyskaniu HTTPS: usunąć `HTTPS=False` z `.env` (ustawienia bezpieczeństwa są już w kodzie i czytane z `.env`), zmienić `SITE_URL`, `ALLOWED_HOSTS` i `CSRF_TRUSTED_ORIGINS` na adres `https://…`.
 
 ## Czego brakuje do produkcji
 
 - **HTTPS** (wyżej). Bez tego nie ma działających powiadomień PayU ani bezpiecznych ciasteczek.
-- **PayU**: brak kluczy sandbox, pola `PAYU_*` i `WEBHOOK_SECRET` są puste. Płatności nie zadziałają, a obsługa webhooka przy pustym `WEBHOOK_SECRET` zakończy się błędem (`settings.PAYU["WEBHOOK_SECRET"].encode()` na wartości `None`). Potrzebne: klucze sandbox do testów, potem produkcyjne, i publiczny adres HTTPS dla `notifyUrl`.
+- **PayU**: brak kluczy sandbox, pola `PAYU_*` i `WEBHOOK_SECRET` są puste. Płatności nie zadziałają (przyciski płatności są ukryte, webhook odpowiada 503). Potrzebne: klucze sandbox do testów, potem produkcyjne, i publiczny adres HTTPS dla `notifyUrl`.
 - **Prawdziwa wysyłka maili**: dane SMTP fundacji (`EMAIL_*`), rekordy SPF/DKIM dla domeny nadawcy, test dostarczania.
-- **Baza danych**: `.env.example` wymienia `DATABASE_URL`, ale `settings.py` go nie obsługuje (zawsze SQLite). Dla produkcji warto rozważyć PostgreSQL (działa na tym serwerze) i dodać obsługę `DATABASE_URL`. SQLite jest wystarczające przy małym ruchu, pod warunkiem kopii.
+- **Baza danych**: `DATABASE_URL` jest obsługiwany (PostgreSQL przez psycopg). Dla produkcji warto rozważyć PostgreSQL (działa na tym serwerze). SQLite jest wystarczające przy małym ruchu, pod warunkiem kopii.
 - **Kopie poza serwerem**: kopie bazy leżą na tym samym dysku. Potrzebna kopia zewnętrzna oraz bezpieczne przechowanie `DJANGO_FIELD_ENCRYPTION_KEY`.
-- **Repozytorium**: katalog `venv/` (ponad 4 tys. plików) jest zatwierdzony w gicie mimo wpisu w `.gitignore`; należy go usunąć z repozytorium (`git rm -r --cached venv`). `pyproject.toml` wymaga `Django>=5.2.9`, a `requirements.txt` przypina 5.2.8; trzeba ujednolicić (i podbić Django do aktualnej wersji poprawkowej).
+- **Repozytorium**: `venv/` usunięty z indeksu (historia bez zmian), Django 5.2.19, `pyproject.toml` zgodny z `requirements.txt`.
 - **Pliki użytkowników (media)**: aplikacja nie ma `MEDIA_ROOT`/`MEDIA_URL`; nginx ma zarezerwowaną lokalizację `/media/`. Jeśli dojdą załączniki, trzeba dodać ustawienia i nie wystawiać publicznie wrażliwych plików.
-- **Logowanie i monitoring**: brak konfiguracji `LOGGING` i `ADMINS` (błędy 500 widać tylko w `journalctl`); warto dodać powiadamianie o błędach i prosty monitoring dostępności.
-- **Strony błędów**: przy `DEBUG=False` działa domyślna strona 404/500 Django po angielsku; warto dodać własne szablony `404.html` i `500.html`.
+- **Logowanie i monitoring**: `LOGGING` pisze do `journalctl`; `ADMINS` (adresy dla raportów błędów 500) trzeba ustawić w `.env` po skonfigurowaniu SMTP. Brakuje monitoringu dostępności.
+- **RODO**: treść klauzuli i polityki prywatności (szablony oznaczone „TREŚĆ DO UZUPEŁNIENIA PRZEZ FUNDACJĘ”), okresy retencji, cron z `anonimizuj_dane`.
 - **Testowy administrator** `admin_test` jest tylko dla instancji testowej; na produkcji założyć imienne konta i usunąć testowe.
 - Weryfikacja z zewnątrz: z samego serwera nie da się sprawdzić publicznego adresu (brak „hairpin NAT” u Mikrusa); dostępność z internetu trzeba potwierdzić z przeglądarki.

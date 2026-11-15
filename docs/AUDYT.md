@@ -23,9 +23,22 @@ Co jest zrobione dobrze (żeby nie zepsuć tego przy poprawkach): token zgłosze
 
 ---
 
+## Stan po poprawkach (15.11.2026)
+
+Poprawki w gałęzi `main` (lokalnie, bez push), commity: `22c36bf` testy, `321397d` K1/K3/K4/K5 (z W5, W6, D13), `a829f5f` K6, `211ed5a` ważne i większość drobnych, `216cb21` pozostałe drobne. Przy każdym znalezisku poniżej jest linia „Stan”.
+
+- Naprawione: K1, K3, K4, K5 (w kodzie), K6 (część techniczna), W1, W3-W7, W10, W11, W13, W14, W17-W21, D1-D11, D13-D18.
+- Częściowo: W2 i W9 (bez kolejki z ponawianiem), W8 (bez limitu w nginx i 2FA), W12 i W16 (zob. stan), D12.
+- Pozostaje: K2 (historia gita, poza zakresem), W15 (decyzja autora), HTTPS i domena, klucze PayU i test w sandboxie, SMTP fundacji, treść prawna RODO i okresy retencji.
+- `python manage.py test`: 167 testów, wszystkie przechodzą. `makemigrations --check`: czysto. `check --deploy` przy DEBUG=False i HTTPS=True: tylko W005 i W021 (HSTS dla subdomen i preload, celowo wyłączone).
+
+---
+
 ## Krytyczne (blokują produkcję)
 
 ### K1. Weryfikacja podpisu PayU niezgodna z PayU: prawdziwe powiadomienia są odrzucane (sprawdzone)
+
+**Stan (15.11.2026):** naprawione w kodzie (321397d). Podpis wg dokumentacji PayU (MD5/SHA-256 z treści + drugiego klucza), pusty klucz daje 503 bez zapisu, zły JSON i brak pól 400, kontrola kwoty i waluty, test na stałym przykładzie. Pozostaje: test w sandboxie PayU po otrzymaniu kluczy (poza zakresem).
 
 Gdzie: `rejs/payu_verify.py:16-30`, `rejs/views_payu.py:14-15`, `rejs/tests/test_payu_webhook.py:50-53`.
 
@@ -44,6 +57,8 @@ Poprawka: rozbierać nagłówek na `signature` i `algorithm`, liczyć `hashlib.n
 
 ### K2. Sekrety w publicznej historii gita: klucz szyfrowania pól i stary SECRET_KEY
 
+**Stan (15.11.2026):** pozostaje (poza zakresem). Przepisanie historii i weryfikacja starych baz i kopii to decyzja właściciela repozytorium; kod nie ma już publicznego fallbacku klucza (K5), a rotację klucza pól umożliwia W12.
+
 Gdzie: `key.txt` dodany w `7e22821` (20.12.2025), usunięty w `87bda14`, ale obecny w historii `origin/main`. Zawiera klucz Fernet (format `DJANGO_FIELD_ENCRYPTION_KEY`). Do tego `SECRET_KEY = 'django-insecure-8#t&…'` w historii `zm_zgloszenia/settings.py`.
 
 Opis: kod repozytorium jest publiczny. Opublikowany klucz Fernet odszyfruje PESEL-e, typy i numery dokumentów, miejsca urodzenia i obywatelstwa z każdej bazy, która była nim szyfrowana. Sam `SECRET_KEY` pozwala fałszować sesje i ciasteczka podpisane przez Django (w tym sesję administratora) na każdej instancji, która go używa.
@@ -60,6 +75,8 @@ Poprawka:
 
 ### K3. Zapisanie strony rejsu w panelu kasuje przydział do wacht (sprawdzone)
 
+**Stan (15.11.2026):** naprawione (321397d). Lista członków obejmuje obecnych, zapis zmienia tylko różnicę, inline wacht na stronie rejsu bez pola członków, WachtaAdmin zarejestrowany.
+
 Gdzie: `rejs/admin.py:43-48` (`WachtaForm.__init__`), `rejs/admin.py:63-70` (`save`), `rejs/admin.py:88-93`, `113` (`WachtaInline` na stronie rejsu).
 
 Opis: dla istniejącej wachty lista wyboru członków to `Zgloszenie.objects.filter(rejs=…, wachta=None)`, czyli bez obecnych członków. Obecni członkowie są w `initial`, ale nie ma ich wśród opcji, więc przeglądarka ich nie wysyła. Formularz uznaje, że lista się zmieniła, a `save()` odpina wszystkich. Test na kopii: GET strony rejsu, potem POST z niezmienionymi polami, i uczestnik traci wachtę (`wachta_id` zmienia się z 1 na `None`).
@@ -70,6 +87,8 @@ Poprawka: queryset `Q(rejs=…) & (Q(wachta=None) | Q(wachta=self.instance))`. W
 
 ### K4. Dane wrażliwe omijają uprawnienie `export_sensitive_data` (sprawdzone)
 
+**Stan (15.11.2026):** naprawione (321397d). Raport wymaga change_rejs, Crew List bez dokumentów, miejsca urodzenia i obywatelstwa bez export_sensitive_data, PESEL i numer dokumentu maskowane na liście i w szczegółach bez uprawnienia, lista zgłoszeń bez tokenu i wzroku, pobranie raportu w logu.
+
 Gdzie: `rejs/reports/builder.py:117-147` (Crew List), `rejs/admin.py:9-20` (akcja bez `allowed_permissions`), `rejs/admin.py:146-147` (`list_display` z `poz1`, `poz3`), `rejs/admin.py:118`.
 
 Opis: arkusz „Dane wrażliwe” jest chroniony uprawnieniem, ale „Crew List” zawiera typ i numer dokumentu, miejsce urodzenia i obywatelstwo każdego zakwalifikowanego, i dostaje go każdy, kto widzi listę rejsów. Test na kopii: konto `is_staff` z samym `view_rejs` pobrało raport z numerem paszportu. Lista „Dane dodatkowe” w panelu pokazuje pełny PESEL i numer dokumentu, mimo że model ma `masked_pesel` i `masked_dokument`. Lista zgłoszeń pokazuje wszystkie pola, w tym status wzroku (dane o zdrowiu) i `token` (klucz do strony uczestnika).
@@ -79,6 +98,8 @@ Scenariusz awarii: wolontariusz z kontem tylko do podglądu (np. do sprawdzania 
 Poprawka: Crew List generować tylko przy `export_sensitive_data`, bez tego uprawnienia pomijać kolumny dokumentów. Akcji dać `allowed_permissions=("export",)` z metodą `has_export_permission` albo przynajmniej `("change",)`. W `Dane_DodatkoweAdmin.list_display` używać `masked_pesel`/`masked_dokument`, a pełne wartości pokazywać tylko w widoku szczegółów osobom z uprawnieniem. Z `ZgloszenieAdmin.list_display` usunąć `token`, `wzrok`, `rodo`, adres i datę urodzenia. Pobieranie raportu logować (kto i kiedy) przez `LogEntry` albo logger.
 
 ### K5. Niebezpieczne wartości domyślne ustawień i brak HTTPS
+
+**Stan (15.11.2026):** naprawione w kodzie (321397d). DEBUG domyślnie False, brak SECRET_KEY poza DEBUG lub brak klucza pól przerywa start, HTTPS/HSTS/ciasteczka/SECURE_PROXY_SSL_HEADER z .env (domyślnie włączone przy DEBUG=False). Pozostaje: certyfikat i domena (poza zakresem); instancja testowa ma HTTPS=False.
 
 Gdzie: `zm_zgloszenia/settings.py:36`, `52`, `55`, brak `SECURE_*`, brak `SECURE_PROXY_SSL_HEADER`, wynik `check --deploy` (4 ostrzeżenia).
 
@@ -91,6 +112,8 @@ Opis:
 Poprawka: `DEBUG` domyślnie `False`. Brak lub pusty `SECRET_KEY` albo `DJANGO_FIELD_ENCRYPTION_KEY` przy `DEBUG=False` ma przerywać start (`ImproperlyConfigured`). Dodać blok ustawień produkcyjnych sterowany z `.env`: `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")`, `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` (zacząć od 3600, potem podnosić). Certyfikat Let's Encrypt na domenie produkcyjnej. Kryterium: `check --deploy` bez ostrzeżeń.
 
 ### K6. RODO: brak klauzuli informacyjnej, dane o zdrowiu bez wyraźnej zgody, brak retencji i usuwania
+
+**Stan (15.11.2026):** część techniczna naprawiona (a829f5f): osobna zgoda na dane o stanie wzroku, data zgód, klauzula i strona polityki jako szablony oznaczone „TREŚĆ DO UZUPEŁNIENIA PRZEZ FUNDACJĘ”, walidacja daty urodzenia, polecenie anonimizuj_dane z okresami z .env, akcja „Anonimizuj” w panelu. Pozostaje: treść prawna, okresy retencji i decyzja o małoletnich (fundacja), cron z anonimizuj_dane na produkcji, eksport danych osoby na żądanie, szyfrowanie pól wzrok i uwagi.
 
 Gdzie: `rejs/models.py:124` (`rodo`), `rejs/forms.py` (etykieta i help_text `rodo`), `rejs/models.py:128-133` (`wzrok`), `rejs/models.py:127` (`uwagi`), `rejs/templates/rejs/zgloszenie_form.html`, `rejs/templates/emails/zgloszenie_utworzone.html:29`.
 
@@ -119,6 +142,8 @@ Poprawka (do uzgodnienia z osobą odpowiedzialną za RODO w fundacji):
 
 ### W1. Formularz danych dodatkowych: drugi zapis daje 500, brak edycji i walidacji PESEL (sprawdzone)
 
+**Stan (15.11.2026):** naprawione (211ed5a).
+
 Gdzie: `rejs/views.py:32-49`, `rejs/forms.py:204-277`, `rejs/models.py:267-282`.
 
 Opis: widok zawsze tworzy nowy obiekt. Ponowne wysłanie formularza, np. przez podwójne kliknięcie, przycisk „wstecz” i ponowne wysłanie albo odświeżenie z POST, kończy się `IntegrityError` (UNIQUE `zgloszenie_id`) i stroną 500 (sprawdzone). GET przy zapisanych już danych pokazuje pusty formularz, więc uczestnik myśli, że dane zginęły. Formularz jest dostępny przy każdym statusie, także „Odrzucone” (sprawdzone). PESEL nie ma walidacji: przechodzi „abc” (sprawdzone), bez sumy kontrolnej i bez zgodności z datą urodzenia. Data ważności dokumentu może być z przeszłości. Model ma fikcyjne wartości domyślne `"12345678900"` i `"ABC123"` (`models.py:270`, `278`), które przy imporcie lub w panelu wyglądają jak prawdziwe dane.
@@ -126,6 +151,8 @@ Opis: widok zawsze tworzy nowy obiekt. Ponowne wysłanie formularza, np. przez p
 Poprawka: `instance = getattr(zgloszenie, "dane_dodatkowe", None)` i `Dane_DodatkoweForm(request.POST or None, instance=instance)`. Dostęp tylko dla statusu „Zakwalifikowany”. Walidator PESEL (11 cyfr, suma kontrolna, opcjonalnie zgodność z `data_urodzenia`). Data ważności nie wcześniej niż koniec rejsu. Usunąć wartości domyślne pól.
 
 ### W2. Błąd wysyłki maila daje 500 po zapisaniu danych albo cofa zapis w panelu (sprawdzone)
+
+**Stan (15.11.2026):** naprawione (211ed5a): maile po commit, błąd SMTP tylko w logu, uczestnik widzi komunikat. Pozostaje: kolejka z ponawianiem (nieudany mail nie jest wysyłany ponownie).
 
 Gdzie: `rejs/mailers.py:47-52` (`raise`), `rejs/signals.py:26-117`.
 
@@ -135,6 +162,8 @@ Poprawka: maile wysyłać po zatwierdzeniu transakcji (`transaction.on_commit`),
 
 ### W3. Widok `zaplac`: zamówienie tworzone przez GET, zaliczka bez ograniczeń, reszta 0 zł (sprawdzone)
 
+**Stan (15.11.2026):** naprawione (211ed5a).
+
 Gdzie: `rejs/views_payu.py:59-95`, `rejs/templates/rejs/zgloszenie_details.html:99-110`.
 
 Opis: każdy GET tworzy nowe `PlatnoscPayU` i zamówienie w PayU, a skanery linków w poczcie i prefetch przeglądarki potrafią takie GET-y wywoływać. Zaliczkę można opłacić przy statusie „Odrzucone” i wielokrotnie (sprawdzone: 2 zamówienia dla odrzuconego). Szablon ukrywa przycisk, ale URL działa. „Reszta” przy w pełni opłaconym zgłoszeniu tworzy zamówienie na 0,00 zł (sprawdzone), a PayU odrzuci je błędem, co skończy się 500. Każdy błąd PayU (`raise_for_status`, timeout) też daje 500 zamiast komunikatu.
@@ -142,6 +171,8 @@ Opis: każdy GET tworzy nowe `PlatnoscPayU` i zamówienie w PayU, a skanery link
 Poprawka: zamówienie tworzyć przyciskiem w formularzu POST z CSRF. Odmawiać przy statusie „Odrzucone”, przy `suma_wplat >= zaliczka` (dla zaliczki) i przy `do_zaplaty <= 0`. Wykorzystać ponownie istniejące `PENDING` z ostatnich ~15 minut zamiast tworzyć nowe. `requests.RequestException` przechwytywać i renderować `payu/error.html`.
 
 ### W4. Adresy `notifyUrl` i `continueUrl` budowane z żądania i ze sztywnej ścieżki
+
+**Stan (15.11.2026):** naprawione (211ed5a). Na produkcji SITE_URL musi mieć https://.
 
 Gdzie: `rejs/views_payu.py:84-87`.
 
@@ -151,6 +182,8 @@ Poprawka: `settings.SITE_URL + reverse("payu_webhook")` i analogicznie dla `cont
 
 ### W5. Nieobsługiwane statusy PayU i status spoza słownika (sprawdzone)
 
+**Stan (15.11.2026):** naprawione w kodzie (321397d, strona podsumowania 211ed5a). Pozostaje: włączyć automatyczny odbiór w panelu PayU i sprawdzić w sandboxie.
+
 Gdzie: `rejs/views_payu.py:52`, `126-128`, `rejs/models.py:311-336`, `rejs/templates/payu/summary.html:73-82`.
 
 Opis: PayU ma statusy `NEW`, `PENDING`, `WAITING_FOR_CONFIRMATION`, `COMPLETED`, `CANCELED`. Gdy punkt płatności nie ma włączonego automatycznego odbioru, status zostaje `WAITING_FOR_CONFIRMATION`. `payu_continue` zapisuje go w polu z `max_length=20` (ma 24 znaki: SQLite to przyjmie, PostgreSQL nie) i spoza `choices`, a strona podsumowania pokazuje wtedy „Płatność nieudana” (sprawdzone), choć pieniądze są zablokowane na koncie. `"FAILED"` nie jest statusem zamówienia PayU, więc ta gałąź nigdy się nie wykona.
@@ -158,6 +191,8 @@ Opis: PayU ma statusy `NEW`, `PENDING`, `WAITING_FOR_CONFIRMATION`, `COMPLETED`,
 Poprawka: w PayU włączyć automatyczny odbiór i sprawdzić to w sandboxie. W kodzie mapować statusy PayU na własne, dodać `WAITING_FOR_CONFIRMATION` i `CANCELED`, a w `summary.html` pokazać komunikat „płatność w trakcie”.
 
 ### W6. Idempotencja wpłat bez ograniczenia w bazie
+
+**Stan (15.11.2026):** naprawione (321397d): unikalne zrodlo_id, transakcja z select_for_update.
 
 Gdzie: `rejs/views_payu.py:42-50` i `132-140`, `rejs/models.py:220`.
 
@@ -167,6 +202,8 @@ Poprawka: `UniqueConstraint(fields=["zrodlo_id"], condition=Q(zrodlo_id__isnull=
 
 ### W7. Brak wglądu w płatności PayU, wpłaty i wachty w panelu
 
+**Stan (15.11.2026):** naprawione (211ed5a): panele Wpłat i Płatności PayU, wpłaty PayU nieedytowalne. Pozostaje: akcja „odśwież status z PayU”.
+
 Gdzie: `rejs/admin.py` (rejestrowane są tylko `Rejs`, `Zgloszenie`, `Dane_Dodatkowe`).
 
 Opis: `PlatnoscPayU` nie ma panelu (`/admin/rejs/platnoscpayu/` daje 404), wpłaty widać tylko w zgłoszeniu, `WachtaAdmin` jest niezarejestrowany. Nie da się uzgodnić wyciągu PayU z systemem, znaleźć płatności „wiszących” w `PENDING` ani ręcznie poprawić statusu. Wpłaty PayU są edytowalne jak ręczne (kwota, rodzaj), bez śladu, kto co zmienił poza `LogEntry`.
@@ -174,6 +211,8 @@ Opis: `PlatnoscPayU` nie ma panelu (`/admin/rejs/platnoscpayu/` daje 404), wpła
 Poprawka: zarejestrować `PlatnoscPayU` (tylko do odczytu, filtry po statusie i dacie, akcja „odśwież status z PayU”), `Wplata` (lista z filtrem rejsu i rodzaju) i `WachtaAdmin`. Wpłaty z `rodzaj="payu"` tylko do odczytu w inline.
 
 ### W8. Brak ograniczania liczby żądań: spam zgłoszeń, rozsyłanie maili do dowolnych osób, atak na hasło panelu
+
+**Stan (15.11.2026):** częściowo (211ed5a): pole-pułapka w formularzu, django-axes (5 prób na parę użytkownik + IP, blokada 1 h). Pozostaje: limit_req w nginx, 2FA dla kont z danymi wrażliwymi.
 
 Gdzie: `rejs/views.py:16-30`, `zm_zgloszenia/urls.py:22`.
 
@@ -183,6 +222,8 @@ Poprawka: limit w nginx (`limit_req` na `POST /rejs/*/zgloszenie/` i `/admin/log
 
 ### W9. Ogłoszenia wysyłane synchronicznie do wszystkich, także odrzuconych (sprawdzone)
 
+**Stan (15.11.2026):** częściowo (211ed5a): bez odrzuconych, wysyłka po commit, błąd nie cofa ogłoszenia. Pozostaje: kolejka (przy dziesiątkach adresatów i wolnym SMTP pętla nadal działa w żądaniu).
+
 Gdzie: `rejs/signals.py:100-117`.
 
 Opis: pętla wysyła maile w żądaniu administratora. Przy kilkudziesięciu uczestnikach i SMTP ~1 s na mail przekracza się domyślny timeout gunicorna (30 s). Worker zostaje zabity w połowie, transakcja panelu się cofa, ogłoszenia nie ma, część osób dostała mail, a po ponownym zapisie dostają drugi. Ogłoszenie trafia też do osób ze statusem „Odrzucone” (sprawdzone).
@@ -190,6 +231,8 @@ Opis: pętla wysyła maile w żądaniu administratora. Przy kilkudziesięciu ucz
 Poprawka: wysyłka przez kolejkę po `on_commit` (zob. W2). Adresaci tylko ze statusem innym niż „Odrzucone”, a najlepiej wybór w formularzu ogłoszenia (wszyscy, zakwalifikowani).
 
 ### W10. Wstrzykiwanie formuł do Excela z danych uczestników (sprawdzone)
+
+**Stan (15.11.2026):** naprawione (211ed5a).
 
 Gdzie: `rejs/reports/excel.py:41`, `70`, `86`, `169`.
 
@@ -199,6 +242,8 @@ Poprawka: każdą wartość tekstową z danych użytkownika, która zaczyna się
 
 ### W11. Przestarzałe i niespójne zależności
 
+**Stan (15.11.2026):** naprawione (211ed5a): Django 5.2.19, bez DRF i django-filter, pyproject zgodny, pip-audit w CI.
+
 Gdzie: `requirements.txt`, `pyproject.toml`.
 
 Opis: Django 5.2.8, a w gałęzi 5.2 LTS jest już 5.2.19 (11 wydań z poprawkami, w tym bezpieczeństwa). `pyproject.toml` wymaga `Django>=5.2.9`, a `requirements.txt` przypina 5.2.8. `gunicorn` dopisano w commicie `5e0b2dd` (równolegle z audytem), ale nadal są tam nieużywane `djangorestframework` i `django-filter` (po usuniętej aplikacji `api/`).
@@ -206,6 +251,8 @@ Opis: Django 5.2.8, a w gałęzi 5.2 LTS jest już 5.2.19 (11 wydań z poprawkam
 Poprawka: `Django==5.2.19` (albo najnowsze 5.2.x w dniu wdrożenia), usunąć DRF i django-filter, jedno źródło prawdy (albo `uv.lock`, albo `requirements.txt`). Dodać `pip-audit` do CI.
 
 ### W12. Szyfrowanie pól: utrata klucza unieruchamia aplikację, brak rotacji, klucz bez kopii
+
+**Stan (15.11.2026):** naprawione w kodzie (211ed5a): MultiFernet i polecenie zaszyfruj_ponownie, „[dane niedostępne]” zamiast 500 bez nadpisania szyfrogramu, czytelny błąd przy braku klucza. Pozostaje: przechowanie klucza w menedżerze haseł fundacji (organizacyjne), szyfrowanie wzroku i uwag.
 
 Gdzie: `rejs/models.py:14-25`, `zm_zgloszenia/settings.py:35`.
 
@@ -220,6 +267,8 @@ Poprawka:
 
 ### W13. Kaskadowe usuwanie kasuje historię finansową
 
+**Stan (15.11.2026):** naprawione (211ed5a): PROTECT dla zgłoszeń, wpłat i płatności, brak usuwania wpłat w panelu. Uprawnienia „delete” tylko dla superużytkownika to ustawienie kont.
+
 Gdzie: `rejs/models.py:135` (`Zgloszenie.rejs` CASCADE), `221-227` (`Wplata.zgloszenie` CASCADE), `323-327` (`PlatnoscPayU` CASCADE).
 
 Opis: usunięcie rejsu (jedno kliknięcie w panelu, z ekranem potwierdzenia) usuwa wszystkie zgłoszenia, wpłaty i płatności PayU. Usunięcie zgłoszenia na prośbę uczestnika (RODO) kasuje też jego wpłaty, a dowody wpłat fundacja musi przechowywać 5 lat (ustawa o rachunkowości).
@@ -227,6 +276,8 @@ Opis: usunięcie rejsu (jedno kliknięcie w panelu, z ekranem potwierdzenia) usu
 Poprawka: `on_delete=PROTECT` dla `Wplata` i `PlatnoscPayU` oraz dla `Zgloszenie.rejs`. Zamiast usuwać, anonimizować zgłoszenie (zob. K6). Uprawnienie „delete” dla rejsów i zgłoszeń mieć tylko na koncie superużytkownika.
 
 ### W14. Wartości domyślne zapisane jako krotki: status wzroku z góry „widzący” (sprawdzone)
+
+**Stan (15.11.2026):** naprawione (211ed5a): wzrok bez wartości domyślnej z „— wybierz —”, Wplata domyślnie „wplata”, migracja 0032 naprawia zapisane krotki. Suma wpłat sprawdzona testem.
 
 Gdzie: `rejs/models.py:131` (`default=wzrok_statusy[0]`), `217` (`default=rodzaje[1]`), `274` (`default=typ_dokumentu[0]`).
 
@@ -236,6 +287,8 @@ Poprawka: `default="WIDZI"` lub, lepiej, brak wartości domyślnej i wymagany wy
 
 ### W15. Brak limitu miejsc i terminu zamknięcia zapisów
 
+**Stan (15.11.2026):** pozostaje: decyzja autora (liczba miejsc, termin zamknięcia zapisów).
+
 Gdzie: `rejs/models.py:28-41`, `rejs/views.py:18`, `rejs/views.py:7-13`.
 
 Opis: model rejsu nie ma liczby miejsc ani daty końca rekrutacji. Zapisy są otwarte do dnia wypłynięcia (`rejs.od < localdate()`), chyba że ktoś ręcznie wyłączy `aktywna_rekrutacja`. Kwalifikacja jest ręczna, więc nadmiar zgłoszeń nie psuje danych, ale nic nie ostrzega przed zakwalifikowaniem większej liczby osób, niż jest koi, a uczestnik może płacić zaliczkę za rejs, który jest już pełny.
@@ -244,6 +297,8 @@ Poprawka (do decyzji autora): pola `liczba_miejsc` i `koniec_rekrutacji`. Komuni
 
 ### W16. Dostępność: obsługa błędów formularza dla czytnika ekranu
 
+**Stan (15.11.2026):** naprawione (211ed5a): fokus na podsumowaniu (static/js/formularz.js), jeden role="alert", „Błąd:” w tytule, wskazówka przy duplikacie. Pozostaje: przycisk „wyślij ponownie link” i test z VoiceOverem i NVDA.
+
 Gdzie: `rejs/templates/rejs/zgloszenie_form.html:18-33`, `58-62`, to samo w `dane_dodatkowe_form.html`.
 
 Opis: po błędzie strona przeładowuje się, a fokus zostaje na początku dokumentu. Podsumowanie ma `role="alert"`, ale każdy błąd przy polu też ma `role="alert"`, więc VoiceOver lub NVDA odczytują naraz kilka do kilkunastu komunikatów albo, zależnie od przeglądarki, żaden (alert obecny już przy ładowaniu strony nie zawsze jest ogłaszany). Tytuł strony się nie zmienia, choć dobrą praktyką jest „Błąd: …”. Błąd duplikatu („istnieje już zgłoszenie”) nie ma odnośnika ani wskazówki, co dalej robić (np. „sprawdź maila z linkiem”).
@@ -251,6 +306,8 @@ Opis: po błędzie strona przeładowuje się, a fokus zostaje na początku dokum
 Poprawka: podsumowanie z `tabindex="-1"` i fokusem ustawianym po załadowaniu (`autofocus` na kontenerze albo 2 linie JS). Usunąć `role="alert"` z błędów przy polach (zostają podpięte przez `aria-describedby`, co już jest zrobione dobrze). `<title>` z przedrostkiem „Błąd:” przy błędach. Przy duplikacie link „wyślij mi ponownie link do zgłoszenia”.
 
 ### W17. Dostępność: pola daty, listy wyboru, zgoda
+
+**Stan (15.11.2026):** naprawione (211ed5a).
 
 Gdzie: `rejs/forms.py:247-253` (`pos6`), `rejs/forms.py:78-86` (`data_urodzenia`), `rejs/models.py:116`, `120-123` (`plec`, `obecnosc`), `rejs/forms.py` (`rodo`).
 
@@ -263,6 +320,8 @@ Opis:
 Poprawka: `pos6` jak `data_urodzenia` (pole tekstowe z formatem i wskazówką). Pusta opcja „— wybierz —” (`choices=[("", "— wybierz —"), …]` w formularzu). Etykiety z wielkiej litery. `inputmode="numeric"`, `maxlength="11"` dla PESEL-u.
 
 ### W18. Treść i szablony maili z błędami
+
+**Stan (15.11.2026):** naprawione (211ed5a): wspólny szablon z lang="pl", poprawione treści, link w ogłoszeniu, Reply-To.
 
 Gdzie:
 - `rejs/templates/emails/zgloszenie_utworzone.txt:25`: zepsuty znacznik `% zgl.rejs.cena - zgl.rejs.zaliczka %}` trafia do maila dosłownie, zamiast kwoty.
@@ -278,6 +337,8 @@ Poprawka: poprawić szablony. Wspólny szablon bazowy maila z `<html lang="pl">`
 
 ### W19. Raport: wiek na dziś zamiast w dniu rejsu, braki w Crew List, surowe kody (sprawdzone)
 
+**Stan (15.11.2026):** naprawione (211ed5a).
+
 Gdzie: `rejs/reports/excel.py:39`, `rejs/reports/builder.py:136`, `143`, `rejs/reports/excel.py:128-165`, `rejs/models.py:146-154`.
 
 Opis:
@@ -291,6 +352,8 @@ Poprawka: wiek liczony w Pythonie na `rejs.od` (formuła `DATEDIF(data;DATA(rok;
 
 ### W20. Brak konfiguracji logowania: błędy produkcyjne nigdzie nie trafiają
 
+**Stan (15.11.2026):** naprawione (211ed5a). ADMINS trzeba ustawić w .env produkcji.
+
 Gdzie: `zm_zgloszenia/settings.py` (brak `LOGGING`, `ADMINS`, `SERVER_EMAIL`).
 
 Opis: przy `DEBUG=False` domyślna konfiguracja Django wysyła ślady błędów 500 tylko mailem do `ADMINS`, a lista jest pusta, więc 500 nie zostawiają śladu w `journalctl`. Komunikaty `rejs.mailers` (logger.info/exception) też giną. Przy problemach z PayU albo SMTP nie będzie z czego diagnozować.
@@ -298,6 +361,8 @@ Opis: przy `DEBUG=False` domyślna konfiguracja Django wysyła ślady błędów 
 Poprawka: `LOGGING` z handlerem `StreamHandler` na stderr (gunicorn i journald), poziom INFO dla `rejs`, ERROR dla `django.request`. Opcjonalnie `ADMINS` z adresem fundacji. Nie logować treści formularzy ani PESEL-i.
 
 ### W21. Testy w repozytorium się nie uruchamiają i są nieaktualne (sprawdzone)
+
+**Stan (15.11.2026):** naprawione (22c36bf, 211ed5a): 167 testów, GitHub Actions.
 
 Gdzie: `rejs/tests/` (brak `__init__.py`), `rejs/tests/tests.py:10-12`, `rejs/tests/test_payu_webhook.py:50-53`.
 
@@ -309,41 +374,41 @@ Poprawka: `rejs/tests/__init__.py`, importy `from rejs.admin import …`, daty r
 
 ## Drobne
 
-D1. Dwa nagłówki `h1` na każdej stronie (`rejs/templates/rejs/base.html:15` „Zobaczyć Morze” plus `h1` treści, sprawdzone). Nawigacja nagłówkami w VoiceOverze („następny nagłówek poziomu 1”) trafia najpierw na nazwę serwisu. W nagłówku strony użyć `<p class="site-name">`.
+D1. Dwa nagłówki `h1` na każdej stronie (`rejs/templates/rejs/base.html:15` „Zobaczyć Morze” plus `h1` treści, sprawdzone). Nawigacja nagłówkami w VoiceOverze („następny nagłówek poziomu 1”) trafia najpierw na nazwę serwisu. W nagłówku strony użyć `<p class="site-name">`. **Stan:** naprawione (211ed5a).
 
-D2. Link „Zapisz się na ten rejs” ma `aria-label="Zapisz się na rejs {{ nazwa }}"` (`rejs/templates/rejs/index.html:46-48`). Nazwa dostępna nie zawiera widocznego tekstu (WCAG 2.5.3), a użytkownik sterowania głosem powie „kliknij Zapisz się na ten rejs” i nic się nie stanie. Lepiej: widoczny tekst plus `<span class="sr-only"> {{ nazwa }}</span>`. Linki płatności (`zgloszenie_details.html:101-108`) bez kwoty w treści: „Opłać zaliczkę 500 zł”.
+D2. Link „Zapisz się na ten rejs” ma `aria-label="Zapisz się na rejs {{ nazwa }}"` (`rejs/templates/rejs/index.html:46-48`). Nazwa dostępna nie zawiera widocznego tekstu (WCAG 2.5.3), a użytkownik sterowania głosem powie „kliknij Zapisz się na ten rejs” i nic się nie stanie. Lepiej: widoczny tekst plus `<span class="sr-only"> {{ nazwa }}</span>`. Linki płatności (`zgloszenie_details.html:101-108`) bez kwoty w treści: „Opłać zaliczkę 500 zł”. **Stan:** naprawione (211ed5a).
 
-D3. Strony PayU nie dziedziczą po `base.html` (`rejs/templates/payu/summary.html`, `error.html`): nie mają linku „przejdź do treści”, wspólnego stylu ani nawigacji, a `error.html` nie ma `viewport`. Brak własnych stron 404 i 500 po polsku (domyślna 500 Django to angielskie „Server Error (500)”).
+D3. Strony PayU nie dziedziczą po `base.html` (`rejs/templates/payu/summary.html`, `error.html`): nie mają linku „przejdź do treści”, wspólnego stylu ani nawigacji, a `error.html` nie ma `viewport`. Brak własnych stron 404 i 500 po polsku (domyślna 500 Django to angielskie „Server Error (500)”). **Stan:** naprawione (211ed5a).
 
-D4. Literówki i teksty: „pesel::” (`zgloszenie_details.html:65`), „Rozmiar Koszulki” (`forms.py` labels), „osobym” (`emails/wplata.*:2`), rozmiar „s” małą literą (`models.py:95`), „santbox” i „protokuł” w `.env.example`.
+D4. Literówki i teksty: „pesel::” (`zgloszenie_details.html:65`), „Rozmiar Koszulki” (`forms.py` labels), „osobym” (`emails/wplata.*:2`), rozmiar „s” małą literą (`models.py:95`), „santbox” i „protokuł” w `.env.example`. **Stan:** naprawione (211ed5a).
 
-D5. Martwy kod: `rejs/templates/rejs/__*.html` (4 stare szablony), `ExcelExporter.save()`/`filename` (`excel.py:6-11`), warunek `"QUALIFIED"` (`views.py:53`), nieużywane `Wplata.rodzaj_id` (`models.py:219`), `PAYU_API_URL` (`settings.py:202`), zakomentowane `FORCE_SCRIPT_NAME` z hostingiem (`settings.py:205-207`), `aria-required` przy polach, które i tak mają `required`.
+D5. Martwy kod: `rejs/templates/rejs/__*.html` (4 stare szablony), `ExcelExporter.save()`/`filename` (`excel.py:6-11`), warunek `"QUALIFIED"` (`views.py:53`), nieużywane `Wplata.rodzaj_id` (`models.py:219`), `PAYU_API_URL` (`settings.py:202`), zakomentowane `FORCE_SCRIPT_NAME` z hostingiem (`settings.py:205-207`), `aria-required` przy polach, które i tak mają `required`. **Stan:** naprawione (211ed5a).
 
-D6. `.env.example`: opisy pól PayU są zamienione (przy `PAYU_CLIENT_ID` stoi „pos_id”, przy `PAYU_POS_ID` „OAuth client_id”), co grozi pomyleniem kluczy przy konfiguracji produkcji. `DATABASE_URL` jest opisany, ale `settings.py:119-124` go nie czyta. `EMAIL_FILE_PATH` nie jest czytany (zauważone też w `WDROZENIE.md`).
+D6. `.env.example`: opisy pól PayU są zamienione (przy `PAYU_CLIENT_ID` stoi „pos_id”, przy `PAYU_POS_ID` „OAuth client_id”), co grozi pomyleniem kluczy przy konfiguracji produkcji. `DATABASE_URL` jest opisany, ale `settings.py:119-124` go nie czyta. `EMAIL_FILE_PATH` nie jest czytany (zauważone też w `WDROZENIE.md`). **Stan:** naprawione (211ed5a, 216cb21).
 
-D7. W repozytorium jest śledzony katalog `venv/` (4303 pliki z bezwzględnymi ścieżkami i binariami). Usunąć z indeksu (`git rm -r --cached venv`) i dopisać do `.gitignore`. Nieśledzony `staticfiles/` nie zgadza się ze `STATIC_ROOT = BASE_DIR / "static"` (`settings.py:168`): to resztka po starej konfiguracji, do usunięcia.
+D7. W repozytorium jest śledzony katalog `venv/` (4303 pliki z bezwzględnymi ścieżkami i binariami). Usunąć z indeksu (`git rm -r --cached venv`) i dopisać do `.gitignore`. Nieśledzony `staticfiles/` nie zgadza się ze `STATIC_ROOT = BASE_DIR / "static"` (`settings.py:168`): to resztka po starej konfiguracji, do usunięcia. **Stan:** naprawione (211ed5a): venv/ usunięty z indeksu (historia bez zmian), staticfiles/ w .gitignore (katalog lokalny zostawiony).
 
-D8. `Zgloszenie.wiek` używa `date.today()` (czas systemowy serwera, może być UTC) zamiast `timezone.localdate()` (`models.py:148`). Ma znaczenie około północy w dniu urodzin.
+D8. `Zgloszenie.wiek` używa `date.today()` (czas systemowy serwera, może być UTC) zamiast `timezone.localdate()` (`models.py:148`). Ma znaczenie około północy w dniu urodzin. **Stan:** naprawione (211ed5a).
 
-D9. Telefon: walidator dopuszcza `+` i 15 cyfr (16 znaków, `forms.py:6-9`), a model ma `max_length=15` (`models.py:112-114`), więc numer z maksymalną liczbą cyfr i plusem dostaje mylący błąd długości.
+D9. Telefon: walidator dopuszcza `+` i 15 cyfr (16 znaków, `forms.py:6-9`), a model ma `max_length=15` (`models.py:112-114`), więc numer z maksymalną liczbą cyfr i plusem dostaje mylący błąd długości. **Stan:** naprawione (216cb21).
 
-D10. `UniqueConstraint` na (rejs, imię, nazwisko, email) rozróżnia wielkość liter (`models.py:201-206`), a formularz sprawdza bez niej (`forms.py:153-166`). Przy równoczesnym wysłaniu dwóch zgłoszeń drugie dostaje `IntegrityError` i 500 zamiast komunikatu.
+D10. `UniqueConstraint` na (rejs, imię, nazwisko, email) rozróżnia wielkość liter (`models.py:201-206`), a formularz sprawdza bez niej (`forms.py:153-166`). Przy równoczesnym wysłaniu dwóch zgłoszeń drugie dostaje `IntegrityError` i 500 zamiast komunikatu. **Stan:** naprawione (211ed5a).
 
-D11. `customerIp` na sztywno `127.0.0.1` (`rejs/payu.py:36`). PayU używa tego pola w ocenie ryzyka. Przekazać IP z `X-Forwarded-For` ustawianego przez nginx. `@csrf_exempt` przy `payu_continue` (`views_payu.py:98`) jest zbędne, bo widok obsługuje GET.
+D11. `customerIp` na sztywno `127.0.0.1` (`rejs/payu.py:36`). PayU używa tego pola w ocenie ryzyka. Przekazać IP z `X-Forwarded-For` ustawianego przez nginx. `@csrf_exempt` przy `payu_continue` (`views_payu.py:98`) jest zbędne, bo widok obsługuje GET. **Stan:** naprawione (211ed5a).
 
-D12. Token zgłoszenia nie wygasa i nie da się go unieważnić. Link z maila daje bezterminowy dostęp do adresu, telefonu, maskowanego PESEL-u i formularza danych dokumentu. Po rejsie i rozliczeniu ograniczyć widok (albo wymienić token przy anonimizacji). Dodać akcję „wygeneruj nowy link” w panelu na wypadek przesłania maila dalej.
+D12. Token zgłoszenia nie wygasa i nie da się go unieważnić. Link z maila daje bezterminowy dostęp do adresu, telefonu, maskowanego PESEL-u i formularza danych dokumentu. Po rejsie i rozliczeniu ograniczyć widok (albo wymienić token przy anonimizacji). Dodać akcję „wygeneruj nowy link” w panelu na wypadek przesłania maila dalej. **Stan:** częściowo (216cb21, a829f5f): akcja „Wygeneruj nowy link”, anonimizacja wymienia token. Pozostaje: ograniczenie widoku po rejsie.
 
-D13. `masked_pesel` pokazuje pierwsze 2 i ostatnią cyfrę (`models.py:295-297`), a dla wartości krótszych niż 3 znaki daje dziwne wyniki. Wystarczy pokazać 4 ostatnie znaki.
+D13. `masked_pesel` pokazuje pierwsze 2 i ostatnią cyfrę (`models.py:295-297`), a dla wartości krótszych niż 3 znaki daje dziwne wyniki. Wystarczy pokazać 4 ostatnie znaki. **Stan:** naprawione (321397d).
 
-D14. `Wplata.zgloszenie` dopuszcza `NULL` (`models.py:221-227`), a sygnał zakłada, że zgłoszenie jest: wpłata bez zgłoszenia daje `AttributeError` (sprawdzone, `signals.py:83-85`). Ustawić `null=False`.
+D14. `Wplata.zgloszenie` dopuszcza `NULL` (`models.py:221-227`), a sygnał zakłada, że zgłoszenie jest: wpłata bez zgłoszenia daje `AttributeError` (sprawdzone, `signals.py:83-85`). Ustawić `null=False`. **Stan:** naprawione (211ed5a); migracja 0032 zatrzyma się z komunikatem, jeśli w bazie są wpłaty bez zgłoszenia.
 
-D15. `ZgloszenieAdmin.fieldsets` (`admin.py:123-143`) nie zawiera daty urodzenia, adresu, płci, roli, rozmiaru koszulki, uwag ani udziału w poprzednich rejsach. Koordynator nie zobaczy w formularzu zgłoszenia uwag uczestnika (często zdrowotnych), a rolę zmieni tylko w inline na stronie rejsu.
+D15. `ZgloszenieAdmin.fieldsets` (`admin.py:123-143`) nie zawiera daty urodzenia, adresu, płci, roli, rozmiaru koszulki, uwag ani udziału w poprzednich rejsach. Koordynator nie zobaczy w formularzu zgłoszenia uwag uczestnika (często zdrowotnych), a rolę zmieni tylko w inline na stronie rejsu. **Stan:** naprawione (211ed5a).
 
-D16. Strona zgłoszenia przekierowuje zakwalifikowanego uczestnika na formularz danych wrażliwych bez wyjaśnienia (`views.py:53-54`). Nie zobaczy płatności ani ogłoszeń, dopóki nie poda PESEL-u. Lepiej pokazać szczegóły z wyraźnym komunikatem i linkiem „Uzupełnij dane do ubezpieczenia”.
+D16. Strona zgłoszenia przekierowuje zakwalifikowanego uczestnika na formularz danych wrażliwych bez wyjaśnienia (`views.py:53-54`). Nie zobaczy płatności ani ogłoszeń, dopóki nie poda PESEL-u. Lepiej pokazać szczegóły z wyraźnym komunikatem i linkiem „Uzupełnij dane do ubezpieczenia”. **Stan:** naprawione (211ed5a).
 
-D17. Formularze odczytują `self.errors` w `__init__` (`forms.py:137`, `273`), przez co walidacja uruchamia się już przy tworzeniu obiektu formularza. Działa, ale jest kruche, bo każda zmiana w `clean()` wykona się w konstruktorze. Lepiej ustawiać `aria-invalid` w szablonie (`{% if field.errors %}`) albo w `BoundField`.
+D17. Formularze odczytują `self.errors` w `__init__` (`forms.py:137`, `273`), przez co walidacja uruchamia się już przy tworzeniu obiektu formularza. Działa, ale jest kruche, bo każda zmiana w `clean()` wykona się w konstruktorze. Lepiej ustawiać `aria-invalid` w szablonie (`{% if field.errors %}`) albo w `BoundField`. **Stan:** naprawione (211ed5a).
 
-D18. Mail o zmianie statusu wychodzi tylko przy „Zakwalifikowany” i „Odrzucone”. Przeniesienie z wachty A do B nie wysyła nic, a dopisanie do wachty wysyła (`signals.py:65-76`). Mailom brakuje nagłówka `Reply-To` z adresem fundacji (`DEFAULT_FROM_EMAIL` to `noreply@`).
+D18. Mail o zmianie statusu wychodzi tylko przy „Zakwalifikowany” i „Odrzucone”. Przeniesienie z wachty A do B nie wysyła nic, a dopisanie do wachty wysyła (`signals.py:65-76`). Mailom brakuje nagłówka `Reply-To` z adresem fundacji (`DEFAULT_FROM_EMAIL` to `noreply@`). **Stan:** naprawione (211ed5a).
 
 ---
 
