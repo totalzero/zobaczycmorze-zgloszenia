@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -7,19 +8,20 @@ from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .admin import RejsyAdmin, ZgloszenieAdmin
-from .forms import ZgloszenieForm
-from .models import Ogloszenie, Rejs, Wachta, Wplata, Zgloszenie
+from rejs.tests.fabryki import dane_formularza, dzis, utworz_rejs, utworz_zgloszenie
+
+from rejs.admin import RejsyAdmin, ZgloszenieAdmin
+from rejs.forms import ZgloszenieForm
+from rejs.models import Ogloszenie, Rejs, Wachta, Wplata, Zgloszenie
 
 
 class RejsModelTest(TestCase):
     """Testy modelu Rejs."""
 
     def setUp(self):
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
             cena=Decimal("1500.00"),
@@ -37,10 +39,9 @@ class RejsModelTest(TestCase):
 
     def test_reszta_do_zaplaty_custom_values(self):
         """Test reszty do zapłaty z niestandardowymi wartościami."""
-        rejs = Rejs.objects.create(
+        rejs = utworz_rejs(
             nazwa="Rejs drogi",
-            od="2025-08-01",
-            do="2025-08-14",
+            od=dzis() + timedelta(days=60),
             start="Gdańsk",
             koniec="Kopenhaga",
             cena=Decimal("2500.00"),
@@ -53,10 +54,9 @@ class WachtaModelTest(TestCase):
     """Testy modelu Wachta."""
 
     def setUp(self):
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
@@ -71,21 +71,19 @@ class ZgloszenieModelTest(TestCase):
     """Testy modelu Zgloszenie."""
 
     def setUp(self):
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
             cena=Decimal("1500.00"),
             zaliczka=Decimal("500.00"),
         )
-        self.zgloszenie = Zgloszenie.objects.create(
+        self.zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
 
     def test_str_representation(self):
@@ -98,12 +96,11 @@ class ZgloszenieModelTest(TestCase):
 
     def test_token_is_unique(self):
         """Test unikalności tokena."""
-        zgloszenie2 = Zgloszenie.objects.create(
+        zgloszenie2 = utworz_zgloszenie(self.rejs,
             imie="Anna",
             nazwisko="Nowak",
             email="anna@example.com",
             telefon="987654321",
-            rejs=self.rejs,
         )
         self.assertNotEqual(self.zgloszenie.token, zgloszenie2.token)
 
@@ -152,10 +149,9 @@ class ZgloszenieModelTest(TestCase):
 
     def test_clean_wachta_validation_different_rejs(self):
         """Test walidacji - wachta z innego rejsu."""
-        inny_rejs = Rejs.objects.create(
+        inny_rejs = utworz_rejs(
             nazwa="Inny rejs",
-            od="2025-08-01",
-            do="2025-08-14",
+            od=dzis() + timedelta(days=60),
             start="Gdańsk",
             koniec="Helsinki",
         )
@@ -180,19 +176,17 @@ class WplataModelTest(TestCase):
     """Testy modelu Wplata."""
 
     def setUp(self):
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
-        self.zgloszenie = Zgloszenie.objects.create(
+        self.zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
 
     def test_str_representation(self):
@@ -221,10 +215,9 @@ class IndexViewTest(TestCase):
 
     def test_index_displays_rejsy(self):
         """Test czy rejsy są wyświetlane."""
-        Rejs.objects.create(
+        utworz_rejs(
             nazwa="Rejs wakacyjny",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
@@ -239,17 +232,15 @@ class IndexViewTest(TestCase):
 
     def test_index_rejsy_ordered_by_date(self):
         """Test czy rejsy są posortowane po dacie."""
-        rejs2 = Rejs.objects.create(
+        rejs2 = utworz_rejs(
             nazwa="Rejs późniejszy",
-            od="2025-08-01",
-            do="2025-08-14",
+            od=dzis() + timedelta(days=60),
             start="Gdańsk",
             koniec="Helsinki",
         )
-        rejs1 = Rejs.objects.create(
+        rejs1 = utworz_rejs(
             nazwa="Rejs wcześniejszy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
@@ -264,10 +255,9 @@ class ZgloszenieCreateViewTest(TestCase):
 
     def setUp(self):
         self.client = Client()
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
@@ -290,13 +280,12 @@ class ZgloszenieCreateViewTest(TestCase):
 
     def test_post_valid_form(self):
         """Test wysłania poprawnego formularza."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "123456789",
-            "wzrok": "NIEWIDOMY",
-        }
+            "wzrok": "NIEWIDOMY",})
         response = self.client.post(
             reverse("zgloszenie_utworz", kwargs={"rejs_id": self.rejs.id}), data
         )
@@ -309,9 +298,9 @@ class ZgloszenieCreateViewTest(TestCase):
 
     def test_post_invalid_form_missing_fields(self):
         """Test wysłania formularza z brakującymi polami."""
-        data = {
+        data = dane_formularza(nazwisko=None, **{
             "imie": "Jan",
-        }
+        })
         response = self.client.post(
             reverse("zgloszenie_utworz", kwargs={"rejs_id": self.rejs.id}), data
         )
@@ -323,13 +312,12 @@ class ZgloszenieCreateViewTest(TestCase):
 
     def test_post_invalid_telefon(self):
         """Test wysłania formularza z nieprawidłowym telefonem."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "abc",
-            "wzrok": "NIEWIDOMY",
-        }
+            "wzrok": "NIEWIDOMY",})
         response = self.client.post(
             reverse("zgloszenie_utworz", kwargs={"rejs_id": self.rejs.id}), data
         )
@@ -342,19 +330,17 @@ class ZgloszenieDetailsViewTest(TestCase):
 
     def setUp(self):
         self.client = Client()
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
-        self.zgloszenie = Zgloszenie.objects.create(
+        self.zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
 
     def test_get_details_by_token(self):
@@ -388,95 +374,91 @@ class ZgloszenieDetailsViewTest(TestCase):
 class ZgloszenieFormTest(TestCase):
     """Testy formularza zgłoszenia."""
 
+    def setUp(self):
+        self.rejs = utworz_rejs()
+
     def test_valid_form(self):
         """Test poprawnego formularza."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "123456789",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertTrue(form.is_valid())
 
     def test_telefon_validation_9_digits(self):
         """Test walidacji telefonu - 9 cyfr."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "123456789",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertTrue(form.is_valid())
 
     def test_telefon_validation_with_plus(self):
         """Test walidacji telefonu z +."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "+48123456789",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertTrue(form.is_valid())
 
     def test_telefon_validation_15_digits(self):
         """Test walidacji telefonu - 15 cyfr."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "123456789012345",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertTrue(form.is_valid())
 
     def test_telefon_validation_invalid_letters(self):
         """Test walidacji telefonu - litery."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "abc123def",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertFalse(form.is_valid())
         self.assertIn("telefon", form.errors)
 
     def test_telefon_validation_too_short(self):
         """Test walidacji telefonu - za krótki."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "12345678",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertFalse(form.is_valid())
 
     def test_telefon_cleans_spaces_and_dashes(self):
         """Test czy telefon jest czyszczony ze spacji i myślników."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "jan@example.com",
             "telefon": "123-456-789",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["telefon"], "123456789")
 
     def test_required_fields(self):
         """Test wymaganych pól."""
-        form = ZgloszenieForm(data={})
+        form = ZgloszenieForm(data={}, initial={"rejs": self.rejs})
         self.assertFalse(form.is_valid())
         self.assertIn("imie", form.errors)
         self.assertIn("nazwisko", form.errors)
@@ -485,14 +467,13 @@ class ZgloszenieFormTest(TestCase):
 
     def test_invalid_email(self):
         """Test nieprawidłowego emaila."""
-        data = {
+        data = dane_formularza(**{
             "imie": "Jan",
             "nazwisko": "Kowalski",
             "email": "nieprawidlowy-email",
             "telefon": "123456789",
-            "wzrok": "NIEWIDOMY",
-        }
-        form = ZgloszenieForm(data=data)
+            "wzrok": "NIEWIDOMY",})
+        form = ZgloszenieForm(data=data, initial={"rejs": self.rejs})
         self.assertFalse(form.is_valid())
         self.assertIn("email", form.errors)
 
@@ -501,10 +482,9 @@ class SignalsTest(TestCase):
     """Testy sygnałów wysyłających emaile."""
 
     def setUp(self):
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
             cena=Decimal("1500.00"),
@@ -513,12 +493,11 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_zgloszenie_create(self):
         """Test wysyłania emaila przy tworzeniu zgłoszenia."""
-        Zgloszenie.objects.create(
+        utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("Potwierdzenie zgłoszenia", mail.outbox[0].subject)
@@ -526,17 +505,16 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_status_change_qualified(self):
         """Test wysyłania emaila przy zmianie statusu na zakwalifikowany."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
-            status="NOT_QUALIFIED",
+            status=Zgloszenie.STATUS_NIEZAKWALIFIKOWANY,
         )
         mail.outbox.clear()
 
-        zgloszenie.status = "QUALIFIED"
+        zgloszenie.status = Zgloszenie.STATUS_ZAKWALIFIKOWANY
         zgloszenie.save()
 
         self.assertEqual(len(mail.outbox), 1)
@@ -544,17 +522,16 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_status_change_odrzucone(self):
         """Test wysyłania emaila przy zmianie statusu na odrzucone."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
-            status="NOT_QUALIFIED",
+            status=Zgloszenie.STATUS_NIEZAKWALIFIKOWANY,
         )
         mail.outbox.clear()
 
-        zgloszenie.status = "ODRZUCONE"
+        zgloszenie.status = Zgloszenie.STATUS_ODRZUCONE
         zgloszenie.save()
 
         self.assertEqual(len(mail.outbox), 1)
@@ -562,13 +539,12 @@ class SignalsTest(TestCase):
 
     def test_no_email_on_same_status(self):
         """Test braku emaila gdy status się nie zmienia."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
-            status="NOT_QUALIFIED",
+            status=Zgloszenie.STATUS_NIEZAKWALIFIKOWANY,
         )
         mail.outbox.clear()
 
@@ -579,12 +555,11 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_wachta_assignment(self):
         """Test wysyłania emaila przy przypisaniu do wachty."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
         wachta = Wachta.objects.create(rejs=self.rejs, nazwa="Alfa")
         mail.outbox.clear()
@@ -597,12 +572,11 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_wplata_create(self):
         """Test wysyłania emaila przy tworzeniu wpłaty."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
         mail.outbox.clear()
 
@@ -615,12 +589,11 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_zwrot_create(self):
         """Test wysyłania emaila przy tworzeniu zwrotu."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
         mail.outbox.clear()
 
@@ -633,19 +606,17 @@ class SignalsTest(TestCase):
 
     def test_email_sent_on_ogloszenie_create(self):
         """Test wysyłania emaila przy tworzeniu ogłoszenia."""
-        zgloszenie1 = Zgloszenie.objects.create(
+        zgloszenie1 = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
-        zgloszenie2 = Zgloszenie.objects.create(
+        zgloszenie2 = utworz_zgloszenie(self.rejs,
             imie="Anna",
             nazwisko="Nowak",
             email="anna@example.com",
             telefon="987654321",
-            rejs=self.rejs,
         )
         mail.outbox.clear()
 
@@ -668,10 +639,9 @@ class AdminTest(TestCase):
             username="admin", email="admin@example.com", password="adminpass123"
         )
         self.client.login(username="admin", password="adminpass123")
-        self.rejs = Rejs.objects.create(
+        self.rejs = utworz_rejs(
             nazwa="Rejs testowy",
-            od="2025-07-01",
-            do="2025-07-14",
+            od=dzis() + timedelta(days=30),
             start="Gdynia",
             koniec="Sztokholm",
         )
@@ -693,12 +663,11 @@ class AdminTest(TestCase):
 
     def test_zgloszenie_admin_change(self):
         """Test edycji zgłoszenia przez admin."""
-        zgloszenie = Zgloszenie.objects.create(
+        zgloszenie = utworz_zgloszenie(self.rejs,
             imie="Jan",
             nazwisko="Kowalski",
             email="jan@example.com",
             telefon="123456789",
-            rejs=self.rejs,
         )
         response = self.client.get(f"/admin/rejs/zgloszenie/{zgloszenie.id}/change/")
         self.assertEqual(response.status_code, 200)

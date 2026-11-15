@@ -31,6 +31,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Sprawdzenie konfiguracji środowiska
 # ==============================================================================
 _env_file = BASE_DIR / ".env"
+
+# Uruchomienie testów (manage.py test): brakujące klucze generujemy losowo
+# na czas przebiegu, żeby testy nigdy nie korzystały z kluczy z repozytorium.
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
+if TESTING:
+	if not os.environ.get("SECRET_KEY"):
+		import secrets
+		os.environ["SECRET_KEY"] = secrets.token_urlsafe(50)
+	if not os.environ.get("DJANGO_FIELD_ENCRYPTION_KEY"):
+		from cryptography.fernet import Fernet
+		os.environ["DJANGO_FIELD_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 _secret_key = os.environ.get("SECRET_KEY")
 DJANGO_FIELD_ENCRYPTION_KEY = os.environ.get("DJANGO_FIELD_ENCRYPTION_KEY")
 if not _env_file.exists() and not _secret_key and not DJANGO_FIELD_ENCRYPTION_KEY:

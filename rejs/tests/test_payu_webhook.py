@@ -1,22 +1,23 @@
 import json
 import hmac
 import hashlib
-from datetime import date
+from datetime import date, timedelta
 
-from django.test import TestCase, Client
+from django.test import TestCase, Client, override_settings
 from django.conf import settings
 
 from rejs.models import Rejs, Zgloszenie, PlatnoscPayU, Wplata
 
 
+@override_settings(PAYU={**settings.PAYU, "WEBHOOK_SECRET": "testowy-drugi-klucz"})
 class PayUWebhookTests(TestCase):
     def setUp(self):
         self.client = Client()
 
         self.rejs = Rejs.objects.create(
             nazwa="Testowy rejs",
-            od=date(2025, 6, 1),
-            do=date(2025, 6, 10),
+            od=date.today() + timedelta(days=30),
+            do=date.today() + timedelta(days=40),
             start="Gdynia",
             koniec="Gdańsk",
             cena=1500,
