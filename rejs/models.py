@@ -229,6 +229,15 @@ class Wplata(models.Model):
 	class Meta:
 		verbose_name = "Wpłata"
 		verbose_name_plural = "Wpłaty"
+		constraints = [
+			# jedna wpłata na jedno zamówienie PayU (webhook i powrót uczestnika
+			# mogą przyjść równocześnie)
+			models.UniqueConstraint(
+				fields=["zrodlo_id"],
+				condition=models.Q(zrodlo_id__isnull=False),
+				name="unikalna_wplata_zrodlo",
+			)
+		]
 
 	def __str__(self):
 		return f"Wpłata: {self.kwota} zł"
@@ -291,29 +300,39 @@ class Dane_Dodatkowe(models.Model):
 	def __str__(self) -> str:
 		return f"dane dodatkowe dla zgłoszenia: {self.zgloszenie_id}"
 
+	@staticmethod
+	def _maskuj(wartosc, widoczne=4):
+		"""Pokazuje najwyżej `widoczne` ostatnich znaków (krótsze wartości w całości ukryte)."""
+		wartosc = wartosc or ""
+		if len(wartosc) <= widoczne:
+			return "*" * len(wartosc)
+		return "*" * (len(wartosc) - widoczne) + wartosc[-widoczne:]
+
 	@property
 	def masked_pesel(self):
-		result = self.poz1[:2] + ("*" * (len(self.poz1) - 3)) + self.poz1[len(self.poz1) - 1]
-		return result
+		return self._maskuj(self.poz1)
 
 	@property
 	def masked_dokument(self):
-		result = self.poz3[:1] + ("*" * (len(self.poz3) - 2)) + self.poz3[len(self.poz3) - 1]
-		return result
+		return self._maskuj(self.poz3)
 
 
 class PlatnoscPayU(models.Model):
+	# Statusy zamówienia PayU (https://developers.payu.com, „Order statuses”).
 	STATUS_NEW = "NEW"
 	STATUS_PENDING = "PENDING"
+	STATUS_WAITING = "WAITING_FOR_CONFIRMATION"
 	STATUS_COMPLETED = "COMPLETED"
-	STATUS_FAILED = "FAILED"
+	STATUS_CANCELED = "CANCELED"
 
 	STATUS_CHOICES = [
 		(STATUS_NEW, "Nowa"),
 		(STATUS_PENDING, "W toku"),
+		(STATUS_WAITING, "Oczekuje na odbiór"),
 		(STATUS_COMPLETED, "Zakończona"),
-		(STATUS_FAILED, "Błąd"),
+		(STATUS_CANCELED, "Anulowana"),
 	]
+	STATUSY_W_TOKU = (STATUS_NEW, STATUS_PENDING, STATUS_WAITING)
 
 	TYP_CHOICES = [
 		("zaliczka", "Zaliczka"),
@@ -330,7 +349,7 @@ class PlatnoscPayU(models.Model):
 	kwota = models.DecimalField(max_digits=10, decimal_places=2)
 	typ = models.CharField(max_length=20, choices=TYP_CHOICES)
 	status = models.CharField(
-		max_length=20,
+		max_length=30,
 		choices=STATUS_CHOICES,
 		default=STATUS_NEW,
 	)

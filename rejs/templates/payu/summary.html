@@ -73,7 +73,7 @@
 	{% if status == "COMPLETED" %}
 		<h1 class="success">Dziękujemy za płatność</h1>
 		<p>Twoja płatność została poprawnie zakończona.</p>
-	{% elif status == "PENDING" %}
+	{% elif w_toku %}
 		<h1>Przetwarzanie płatności</h1>
 		<p>Płatność jest w trakcie przetwarzania. Status może się jeszcze zmienić.</p>
 	{% else %}

@@ -115,7 +115,10 @@ class RaportRejsuBuilder:
 
 	# ---------- CREW LIST ----------
 	def build_crew_list(self):
+		"""Crew List. Miejsce urodzenia, obywatelstwo i dane dokumentu tylko
+		z uprawnieniem export_sensitive_data (K4)."""
 		rows = []
+		pelne = self.can_export_sensitive()
 
 		qs = (
 			Zgloszenie.objects
@@ -128,20 +131,23 @@ class RaportRejsuBuilder:
 		)
 
 		for z in qs:
-			d = getattr(z, "dane_dodatkowe", None)
-
-			rows.append({
+			row = {
 				"family_name": z.nazwisko,
 				"given_names": z.imie,
 				"age": z.wiek,
 				"date_of_birth": z.data_urodzenia,
-				"place_of_birth": d.pos4 if d else "",
-				"nationality": d.pos5 if d else "",
 				"rank": z.rola,
-				"document_type": d.poz2 if d else "",
-				"document_number": d.poz3 if d else "",
-				"document_expiry": d.pos6 if d else "",
 				"sex": z.plec,
-			})
+			}
+			if pelne:
+				d = getattr(z, "dane_dodatkowe", None)
+				row.update({
+					"place_of_birth": d.pos4 if d else "",
+					"nationality": d.pos5 if d else "",
+					"document_type": d.poz2 if d else "",
+					"document_number": d.poz3 if d else "",
+					"document_expiry": d.pos6 if d else "",
+				})
+			rows.append(row)
 
 		return rows

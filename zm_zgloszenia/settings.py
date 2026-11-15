@@ -19,7 +19,8 @@ from pathlib import Path
 try:
 	from dotenv import load_dotenv
 
-	load_dotenv()
+	if not os.environ.get("DOTENV_DISABLED"):
+		load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 except ImportError:
 	pass
 
@@ -27,55 +28,101 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# ==============================================================================
-# Sprawdzenie konfiguracji środowiska
-# ==============================================================================
-_env_file = BASE_DIR / ".env"
-
 # Uruchomienie testów (manage.py test): brakujące klucze generujemy losowo
 # na czas przebiegu, żeby testy nigdy nie korzystały z kluczy z repozytorium.
 TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 if TESTING:
 	if not os.environ.get("SECRET_KEY"):
 		import secrets
+
 		os.environ["SECRET_KEY"] = secrets.token_urlsafe(50)
 	if not os.environ.get("DJANGO_FIELD_ENCRYPTION_KEY"):
 		from cryptography.fernet import Fernet
+
 		os.environ["DJANGO_FIELD_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
-_secret_key = os.environ.get("SECRET_KEY")
-DJANGO_FIELD_ENCRYPTION_KEY = os.environ.get("DJANGO_FIELD_ENCRYPTION_KEY")
-if not _env_file.exists() and not _secret_key and not DJANGO_FIELD_ENCRYPTION_KEY:
-	print("=" * 70)
-	print("⚠️  UWAGA: Brak pliku .env!")
-	print("   Skopiuj .env.example do .env i uzupełnij wartości:")
-	print("   cp .env.example .env")
-	print("")
-	print("   Szczegóły konfiguracji znajdziesz w README.md")
-	print("=" * 70)
-	sys.exit("❌ BŁĄD: SECRET_KEY nie jest ustawiony. Aplikacja nie może wystartować.")
+
+# ==============================================================================
+# Pomocnicze odczyty zmiennych środowiskowych
+# ==============================================================================
+from django.core.exceptions import ImproperlyConfigured  # noqa: E402
+
+
+def env_bool(name, default):
+	value = os.environ.get(name)
+	if value is None or value.strip() == "":
+		return default
+	return value.strip().lower() in ("true", "1", "yes", "tak", "on")
+
+
+def env_int(name, default):
+	value = os.environ.get(name)
+	if value is None or value.strip() == "":
+		return default
+	return int(value)
+
+
+def env_list(name):
+	return [v.strip() for v in os.environ.get(name, "").split(",") if v.strip()]
 
 
 # ==============================================================================
 # Ustawienia bezpieczeństwa
 # ==============================================================================
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-not-for-production")
+# Domyślnie tryb produkcyjny. DEBUG=True tylko świadomie, na komputerze programisty.
+DEBUG = env_bool("DEBUG", False)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True").lower() in ("true", "1", "yes")
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+if not SECRET_KEY:
+	if DEBUG:
+		# Wyłącznie do pracy lokalnej z DEBUG=True. Poza DEBUG brak klucza przerywa start.
+		SECRET_KEY = "dev-only-not-for-production"
+	else:
+		raise ImproperlyConfigured(
+			"Brak SECRET_KEY w środowisku (.env). Wygeneruj klucz: python -c "
+			"\"from django.core.management.utils import get_random_secret_key; "
+			"print(get_random_secret_key())\""
+		)
+
+DJANGO_FIELD_ENCRYPTION_KEY = os.environ.get("DJANGO_FIELD_ENCRYPTION_KEY", "").strip()
+if not DJANGO_FIELD_ENCRYPTION_KEY:
+	raise ImproperlyConfigured(
+		"Brak DJANGO_FIELD_ENCRYPTION_KEY w środowisku (.env). Bez niego nie da się "
+		"odczytać zaszyfrowanych danych (PESEL, dokumenty). Nowy klucz: python -c "
+		"\"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\". "
+		"Uwaga: zmiana klucza przy istniejącej bazie czyni dane nieczytelnymi."
+	)
+
+# HTTPS. Domyślnie włączone, gdy DEBUG=False. Na instancji testowej po samym HTTP
+# ustaw HTTPS=False (albo pojedyncze opcje poniżej) w .env.
+HTTPS = env_bool("HTTPS", not DEBUG and not TESTING)
+# Aplikacja stoi za nginx, który przekazuje X-Forwarded-Proto. Bez tego Django
+# uważa każde żądanie za http.
+if env_bool("SECURE_PROXY_SSL_HEADER", not DEBUG and not TESTING):
+	SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", HTTPS)
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", HTTPS)
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", HTTPS)
+# HSTS: zacząć od godziny, po sprawdzeniu podnieść (np. 31536000).
+SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 3600 if HTTPS else 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
+SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
+SESSION_COOKIE_HTTPONLY = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
 
 # Dozwolone hosty (z .env, oddzielone przecinkami)
-_allowed_hosts_str = os.environ.get("ALLOWED_HOSTS", "")
-ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts_str.split(",") if h.strip()]
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS")
+if DEBUG and not ALLOWED_HOSTS:
+	ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 
 # Zaufane źródła dla CSRF (z .env, oddzielone przecinkami, ze schematem i portem)
 # Przykład: CSRF_TRUSTED_ORIGINS=http://kacper180.mikrus.xyz:30180
-_csrf_origins_str = os.environ.get("CSRF_TRUSTED_ORIGINS", "")
-CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins_str.split(",") if o.strip()]
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # URL strony (używany w linkach w emailach)
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000").rstrip("/")
 
 
 # ==============================================================================
@@ -200,7 +247,7 @@ EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@zobaczycmorze.pl")
 
 
@@ -216,3 +263,7 @@ PAYU = {
 #FORCE_SCRIPT_NAME = '/zgloszenia'
 #STATIC_URL = '/zgloszenia/static/'
 #STATIC_ROOT = '/home/riqskkdgbd/domains/zobaczycmorze.pl/public_html/zgloszenia/static'
+
+if TESTING:
+	# szybsze testy (hasła kont testowych)
+	PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

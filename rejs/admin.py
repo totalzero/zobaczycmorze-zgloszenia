@@ -1,12 +1,19 @@
+import logging
+
 from django import forms
 from django.contrib import admin
 from django.contrib.admin import widgets
 from django.http import HttpResponse
 from rejs.reports import generate_rejs_report
+from django.db.models import Q
+
 from .models import Ogloszenie, Rejs, Wachta, Wplata, Zgloszenie, Dane_Dodatkowe
 
 
-@admin.action(description="Generuj raport Excel dla rejsu")
+logger = logging.getLogger(__name__)
+
+
+@admin.action(description="Generuj raport Excel dla rejsu", permissions=["change"])
 def generate_report(modeladmin, request, queryset):
 	if queryset.count() != 1:
 		modeladmin.message_user(
@@ -17,6 +24,11 @@ def generate_report(modeladmin, request, queryset):
 		return
 
 	rejs = queryset.first()
+	logger.info(
+		"Raport rejsu %s (id %s) pobrał %s, dane wrażliwe: %s",
+		rejs.nazwa, rejs.pk, request.user.get_username(),
+		request.user.has_perm("rejs.export_sensitive_data"),
+	)
 	return generate_rejs_report(rejs, request.user)
 
 
@@ -41,44 +53,49 @@ class WachtaForm(forms.ModelForm):
 		super().__init__(*args, **kwargs)
 
 		if self.instance and self.instance.pk:
-			self.fields["czlonkowie"].queryset = Zgloszenie.objects.filter(
-				rejs=self.instance.rejs,
-				wachta=None
-			)
-			self.fields["czlonkowie"].initial = self.instance.czlonkowie.all()
+			rejs_id = self.instance.rejs_id
+			self.fields["czlonkowie"].initial = list(self.instance.czlonkowie.all())
 		else:
-			rejs_initial = self.initial.get("rejs") or (
-				self.data.get("rejs") if self.data else None
-			)
-			if rejs_initial:
-				try:
-					self.fields["czlonkowie"].queryset = Zgloszenie.objects.filter(
-						rejs_id=rejs_initial
-					)
-				except Exception:
-					self.fields["czlonkowie"].queryset = Zgloszenie.objects.none()
-			else:
+			rejs_id = self.initial.get("rejs") or (self.data.get("rejs") if self.data else None)
+			if isinstance(rejs_id, Rejs):
+				rejs_id = rejs_id.pk
+		if rejs_id:
+			# Na liście muszą być też obecni członkowie, inaczej przeglądarka ich
+			# nie odeśle i zapis odpina wszystkich (K3).
+			kto = Q(wachta__isnull=True)
+			if self.instance and self.instance.pk:
+				kto |= Q(wachta=self.instance)
+			try:
+				self.fields["czlonkowie"].queryset = Zgloszenie.objects.filter(
+					Q(rejs_id=rejs_id) & kto
+				)
+			except (ValueError, TypeError):
 				self.fields["czlonkowie"].queryset = Zgloszenie.objects.none()
 
-	def save(self, commit=True):
-		instance = super().save(commit=commit)
-		selected = self.cleaned_data.get("czlonkowie", [])
-		current = set(self.instance.czlonkowie.all())
-		to_remove = current - set(selected)
-		for zg in to_remove:
+	def clean(self):
+		cleaned = super().clean()
+		rejs = cleaned.get("rejs") or getattr(self.instance, "rejs", None)
+		for zg in cleaned.get("czlonkowie") or []:
+			if rejs is not None and zg.rejs_id != rejs.pk:
+				raise forms.ValidationError(f"Zgłoszenie {zg} nie należy do rejsu {rejs}.")
+		return cleaned
+
+	def _save_m2m(self):
+		super()._save_m2m()
+		if "czlonkowie" not in self.cleaned_data:
+			return
+		selected = set(self.cleaned_data.get("czlonkowie") or [])
+		current = set(Zgloszenie.objects.filter(wachta=self.instance))
+		# zmieniamy tylko różnicę, żeby nie wysyłać ponownie maili o wachcie
+		for zg in current - selected:
 			zg.wachta = None
 			zg.save(update_fields=["wachta"])
-
-		for zg in selected:
-			if zg.rejs_id != instance.rejs_id:
-				raise forms.ValidationError(
-					f"Zgłoszenie {zg} nie należy do rejsu {instance.rejs}"
-				)
-			zg.wachta = instance
+		for zg in selected - current:
+			zg.wachta = self.instance
 			zg.save(update_fields=["wachta"])
-		return instance
 
 
+@admin.register(Wachta)
 class WachtaAdmin(admin.ModelAdmin):
 	form = WachtaForm
 	list_display = ("nazwa", "rejs")
@@ -86,8 +103,10 @@ class WachtaAdmin(admin.ModelAdmin):
 
 
 class WachtaInline(admin.TabularInline):
+	# Na stronie rejsu tylko nazwa wachty; członków przydziela się na stronie
+	# wachty (link „zmień”) albo polem „wachta” w zgłoszeniu.
 	model = Wachta
-	form = WachtaForm
+	fields = ("nazwa",)
 	extra = 0
 	show_change_link = True
 
@@ -102,7 +121,7 @@ class WplataInline(admin.TabularInline):
 class ZgloszenieInline(admin.TabularInline):
 	model = Zgloszenie
 	extra = 0
-	#readonly_fields = ["imie", "nazwisko", "email", "telefon"]
+	fields = ("imie", "nazwisko", "email", "telefon", "status", "rola", "wachta")
 	show_change_link = True
 
 
@@ -115,8 +134,10 @@ class RejsyAdmin(admin.ModelAdmin):
 
 @admin.register(Zgloszenie)
 class ZgloszenieAdmin(admin.ModelAdmin):
-	list_display = [field.name for field in Zgloszenie._meta.fields]
-	list_filter = ("rejs",)
+	# Bez tokenu (klucz do strony uczestnika), statusu wzroku (dane o zdrowiu),
+	# adresu i daty urodzenia (K4).
+	list_display = ("imie", "nazwisko", "email", "telefon", "rejs", "status", "rola", "wachta", "data_zgloszenia")
+	list_filter = ("rejs", "status")
 	search_fields = ("imie", "nazwisko")
 	readonly_fields = ("rejs_cena", "do_zaplaty", "suma_wplat")
 	inlines = [WplataInline]
@@ -144,4 +165,29 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 
 @admin.register(Dane_Dodatkowe)
 class Dane_DodatkoweAdmin(admin.ModelAdmin):
-	list_display = ('zgloszenie', 'poz1', 'poz2', 'poz3')
+	"""Pełne PESEL i dane dokumentu tylko z uprawnieniem export_sensitive_data."""
+
+	PELNE = ("zgloszenie", "poz1", "poz2", "poz3", "pos6", "pos4", "pos5")
+	MASKOWANE = ("zgloszenie", "pesel_maskowany", "poz2", "dokument_maskowany", "pos6")
+
+	list_display = ("zgloszenie", "pesel_maskowany", "poz2", "dokument_maskowany")
+	list_select_related = ("zgloszenie",)
+
+	@admin.display(description="PESEL")
+	def pesel_maskowany(self, obj):
+		return obj.masked_pesel
+
+	@admin.display(description="numer dokumentu")
+	def dokument_maskowany(self, obj):
+		return obj.masked_dokument
+
+	def _pelny_dostep(self, request):
+		return request.user.has_perm("rejs.export_sensitive_data")
+
+	def get_fields(self, request, obj=None):
+		return self.PELNE if self._pelny_dostep(request) else self.MASKOWANE
+
+	def get_readonly_fields(self, request, obj=None):
+		if self._pelny_dostep(request):
+			return ()
+		return self.MASKOWANE

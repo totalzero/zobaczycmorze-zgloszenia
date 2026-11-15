@@ -2,6 +2,11 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side
 
 
+def bezpieczna_wartosc(val):
+	"""Na razie bez zmian; zabezpieczenie przed formułami w poprawce W10."""
+	return val
+
+
 class ExcelExporter:
 	def __init__(self, filename):
 		self.wb = Workbook()
@@ -112,7 +117,8 @@ class ExcelExporter:
 			"H": 20,
 			"I": 18,
 			"J": 20,
-			"K": 6,
+			"K": 14,
+			"L": 6,
 		}
 		for col, w in widths.items():
 			ws.column_dimensions[col].width = w
@@ -122,60 +128,57 @@ class ExcelExporter:
 		ws["E1"].font = Font(bold=True)
 		ws["E1"].alignment = Alignment(horizontal="center")
 
-		ws["K2"] = "Page No."
-		ws["K3"] = 1
+		ws["L2"] = "Page No."
+		ws["L3"] = 1
 
-		headers = [
-			"No.",
-			"Family name",
-			"Given names",
-			"Age",
-			"Date of birth",
-			"Place of birth",
-			"Nationality",
-			"Capacity or rank",
-			"Type of identity document",
-			"Number of identity document",
-			"Sex",
+		kolumny = [
+			("No.", None),
+			("Family name", "family_name"),
+			("Given names", "given_names"),
+			("Age", "age"),
+			("Date of birth", "date_of_birth"),
+			("Place of birth", "place_of_birth"),
+			("Nationality", "nationality"),
+			("Capacity or rank", "rank"),
+			("Type of identity document", "document_type"),
+			("Number of identity document", "document_number"),
+			("Expiry date of identity document", "document_expiry"),
+			("Sex", "sex"),
 		]
+		# kolumny wrażliwe są tylko wtedy, gdy builder je dostarczył
+		klucze = set(rows[0].keys()) if rows else set()
+		kolumny = [(n, k) for n, k in kolumny if k is None or k in klucze or k in (
+			"family_name", "given_names", "age", "date_of_birth", "rank", "sex")]
 
 		start_row = 8
-		for col, header in enumerate(headers, start=1):
+		for col, (header, _) in enumerate(kolumny, start=1):
 			cell = ws.cell(row=start_row, column=col)
 			cell.value = header
 			style_cell(cell, bold=True, center=True, wrap=True)
 
 		data_row = start_row + 1
+		centrowane = {"No.", "Age", "Sex"}
 
 		for idx, r in enumerate(rows, start=1):
-			dob = r.get("date_of_birth")
-
-			values = [
-				idx,
-				r.get("family_name", ""),
-				r.get("given_names", ""),
-				r.get("age", ""),
-				dob.strftime("%d.%m.%Y") if dob else "",
-				r.get("place_of_birth", ""),
-				r.get("nationality", ""),
-				r.get("rank", ""),
-				r.get("document_type", ""),
-				r.get("document_number", ""),
-				r.get("sex", ""),
-			]
-
-			for col, val in enumerate(values, start=1):
+			for col, (header, klucz) in enumerate(kolumny, start=1):
+				if klucz is None:
+					val = idx
+				else:
+					val = r.get(klucz, "")
+					if hasattr(val, "strftime"):
+						val = val.strftime("%d.%m.%Y")
 				cell = ws.cell(row=data_row, column=col)
-				cell.value = val
-				style_cell(cell, center=(col in [1, 4, 11]))
+				cell.value = bezpieczna_wartosc(val)
+				style_cell(cell, center=header in centrowane)
 
 			data_row += 1
 
+		max_col = len(kolumny)
 		for row in ws.iter_rows(
 			min_row=start_row,
 			max_row=data_row - 1,
 			min_col=1,
-			max_col=11
+			max_col=max_col
 		):
 			for cell in row:
 				cell.border = border

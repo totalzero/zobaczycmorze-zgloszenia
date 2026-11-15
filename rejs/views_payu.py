@@ -1,57 +1,60 @@
 import json
-from django.http import Http404, HttpResponse, HttpResponseForbidden
+import logging
+
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from rejs.payu import PayUClient
-from .models import PlatnoscPayU, Wplata, Zgloszenie
-from .payu_verify import verify_payu_signature
+from .models import PlatnoscPayU, Zgloszenie
+from .payu_verify import BrakKluczaPayU, verify_payu_signature
+from .platnosci import NiezgodnaKwota, zastosuj_status
+
+logger = logging.getLogger(__name__)
 
 
 @csrf_exempt
+@require_POST
 def payu_webhook(request):
-	# 1️⃣ weryfikacja podpisu
-	if not verify_payu_signature(request):
+	"""Powiadomienie PayU o zmianie statusu zamówienia.
+
+	PayU ponawia powiadomienie, dopóki nie dostanie 200, więc 200 zwracamy
+	także wtedy, gdy powiadomienie jest poprawne, ale nic nie zmienia.
+	"""
+	try:
+		podpis_ok = verify_payu_signature(request)
+	except BrakKluczaPayU:
+		logger.error("PayU: odrzucono powiadomienie, bo WEBHOOK_SECRET nie jest ustawiony")
+		return HttpResponse("PayU nie jest skonfigurowane", status=503)
+	if not podpis_ok:
+		logger.warning("PayU: odrzucono powiadomienie z błędnym podpisem")
 		return HttpResponseForbidden("Invalid signature")
 
-	data = json.loads(request.body)
-	order = data.get("order")
-
-	if not order:
-		return HttpResponse("NO ORDER", status=400)
-
-	order_id = order["orderId"]
-	status = order["status"]
-
 	try:
-		platnosc = PlatnoscPayU.objects.select_related("zgloszenie").get(
-			payu_order_id=order_id
-		)
-	except PlatnoscPayU.DoesNotExist:
+		data = json.loads(request.body)
+		order = data["order"]
+		order_id = str(order["orderId"])
+		status = str(order["status"])
+	except (ValueError, TypeError, KeyError):
+		return HttpResponseBadRequest("Invalid notification")
+
+	platnosc = PlatnoscPayU.objects.filter(payu_order_id=order_id).first()
+	if platnosc is None:
+		# 404: PayU ponowi, na wypadek gdyby zamówienie nie było jeszcze zapisane
+		logger.warning("PayU: powiadomienie dla nieznanego zamówienia %s", order_id)
 		return HttpResponse("UNKNOWN ORDER", status=404)
 
-	# 2️⃣ idempotencja
-	if platnosc.status == PlatnoscPayU.STATUS_COMPLETED:
-		return HttpResponse("OK")
-
-	# 3️⃣ obsługa statusów
-	if status == PlatnoscPayU.STATUS_COMPLETED:
-		platnosc.status = PlatnoscPayU.STATUS_COMPLETED
-		platnosc.save()
-
-		Wplata.objects.get_or_create(
-			zgloszenie=platnosc.zgloszenie,
-			zrodlo_id=order_id,
-			defaults={
-				"kwota": platnosc.kwota,
-				"rodzaj": Wplata.RODZAJ_PAYU,
-				"opis": f"PayU – {platnosc.typ}",
-			}
+	try:
+		zastosuj_status(
+			platnosc.pk,
+			status,
+			total_amount=order.get("totalAmount"),
+			currency=order.get("currencyCode"),
 		)
-
-	elif status in ("FAILED", "CANCELED"):
-		platnosc.status = PlatnoscPayU.STATUS_FAILED
-		platnosc.save()
+	except NiezgodnaKwota as e:
+		logger.error("PayU: niezgodna kwota w zamówieniu %s: %s", order_id, e)
+		return HttpResponse("AMOUNT MISMATCH", status=200)
 
 	return HttpResponse("OK")
 
@@ -95,7 +98,6 @@ def zaplac(request, token, typ):
 	return redirect(result["redirectUri"])
 
 
-@csrf_exempt
 def payu_continue(request, token, platnosc_id):
 	zgloszenie = get_object_or_404(Zgloszenie, token=token)
 
@@ -110,37 +112,24 @@ def payu_continue(request, token, platnosc_id):
 			"message": "Brak powiązania z PayU."
 		})
 
-	client = PayUClient()
-
 	try:
-		data = client.get_order(platnosc.payu_order_id)
+		data = PayUClient().get_order(platnosc.payu_order_id)
+		status = str(data["orders"][0]["status"])
 	except Exception:
+		logger.exception("PayU: nie udało się pobrać statusu zamówienia %s", platnosc.payu_order_id)
 		return render(request, "payu/error.html", {
-			"message": "Nie udało się pobrać statusu płatności z PayU."
+			"message": "Nie udało się pobrać statusu płatności z PayU.",
+			"zgloszenie": zgloszenie,
 		})
 
-	order = data["orders"][0]
-	status = order["status"]
-
-	# 🔁 synchronizacja statusu
-	if platnosc.status != status:
-		platnosc.status = status
-		platnosc.save()
-
-	# 💰 wpłata – IDEMPOTENTNIE
-	if status == PlatnoscPayU.STATUS_COMPLETED:
-		Wplata.objects.get_or_create(
-			zgloszenie=zgloszenie,
-			zrodlo_id=platnosc.payu_order_id,
-			defaults={
-				"kwota": platnosc.kwota,
-				"rodzaj": Wplata.RODZAJ_PAYU,
-				"opis": f"PayU – {platnosc.typ}",
-			}
-		)
+	try:
+		platnosc, _ = zastosuj_status(platnosc.pk, status)
+	except NiezgodnaKwota:
+		logger.exception("PayU: niezgodna kwota przy powrocie uczestnika")
 
 	return render(request, "payu/summary.html", {
-		"status": status,
+		"status": platnosc.status,
+		"w_toku": platnosc.status in PlatnoscPayU.STATUSY_W_TOKU,
 		"kwota": platnosc.kwota,
 		"order_id": platnosc.payu_order_id,
 		"zgloszenie": zgloszenie,
