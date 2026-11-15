@@ -243,3 +243,4 @@ __marimo__/
 
 # wynik starego collectstatic (STATIC_ROOT to /static/)
 /staticfiles/
+/maile/

@@ -44,6 +44,22 @@ def anonimizuj(modeladmin, request, queryset):
 	modeladmin.message_user(request, f"Zanonimizowano zgłoszeń: {n}.")
 
 
+@admin.action(description="Wygeneruj nowy link do zgłoszenia (stary przestanie działać)", permissions=["change"])
+def nowy_link(modeladmin, request, queryset):
+	import uuid
+
+	n = 0
+	for zgl in queryset:
+		# update(): bez sygnałów, więc bez maili; nowy link trzeba przekazać osobie
+		Zgloszenie.objects.filter(pk=zgl.pk).update(token=uuid.uuid4())
+		n += 1
+	logger.info("Nowe linki do %s zgłoszeń wygenerował %s", n, request.user.get_username())
+	modeladmin.message_user(
+		request,
+		f"Wygenerowano nowe linki: {n}. Stare linki nie działają; nowy link widać przy zgłoszeniu (przycisk „Zobacz na stronie”).",
+	)
+
+
 class OgloszenieInline(admin.StackedInline):
 	model = Ogloszenie
 	extra = 0
@@ -183,7 +199,7 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 	list_display = ("imie", "nazwisko", "email", "telefon", "rejs", "status", "rola", "wachta", "data_zgloszenia")
 	list_filter = ("rejs", "status")
 	search_fields = ("imie", "nazwisko")
-	actions = [anonimizuj]
+	actions = [nowy_link, anonimizuj]
 	readonly_fields = (
 		"rejs_cena", "do_zaplaty", "suma_wplat", "data_zgloszenia",
 		"rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano",

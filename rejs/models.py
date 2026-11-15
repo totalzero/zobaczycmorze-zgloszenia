@@ -149,8 +149,9 @@ class Zgloszenie(models.Model):
 		max_length=100, null=False, blank=False, verbose_name="Nazwisko"
 	)
 	email = models.EmailField(null=False, blank=False, verbose_name="Adres e-mail")
+	# do 15 cyfr i opcjonalny „+” (D9)
 	telefon = models.CharField(
-		max_length=15, blank=False, null=False, verbose_name="Numer telefonu"
+		max_length=16, blank=False, null=False, verbose_name="Numer telefonu"
 	)
 	data_urodzenia = models.DateField(blank=False, null=False, verbose_name="data urodzenia")
 	plec = models.CharField(verbose_name="płeć", choices=plec_pola, max_length=10)
