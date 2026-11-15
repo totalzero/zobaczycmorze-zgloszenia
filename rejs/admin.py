@@ -60,6 +60,47 @@ def nowy_link(modeladmin, request, queryset):
 	)
 
 
+@admin.action(description="Wyślij ponownie mail z potwierdzeniem zgłoszenia", permissions=["change"])
+def wyslij_ponownie_potwierdzenie(modeladmin, request, queryset):
+	from .signals import wyslij_potwierdzenie_zgloszenia
+
+	wyslane = nieudane = 0
+	for zgl in queryset.filter(zanonimizowano__isnull=True).select_related("rejs"):
+		if wyslij_potwierdzenie_zgloszenia(zgl):
+			wyslane += 1
+		else:
+			nieudane += 1
+	logger.info(
+		"Ponowna wysyłka potwierdzeń przez %s: wysłane %s, nieudane %s",
+		request.user.get_username(), wyslane, nieudane,
+	)
+	if wyslane:
+		modeladmin.message_user(request, f"Wysłano maile z potwierdzeniem: {wyslane}.")
+	if nieudane:
+		modeladmin.message_user(
+			request,
+			f"Nie udało się wysłać maili: {nieudane}. Sprawdź serwer poczty (szczegóły w logu) i spróbuj ponownie.",
+			level="error",
+		)
+	if not wyslane and not nieudane:
+		modeladmin.message_user(request, "Brak zgłoszeń do wysłania (zanonimizowane są pomijane).", level="warning")
+
+
+class MailPotwierdzeniaFilter(admin.SimpleListFilter):
+	title = "mail z potwierdzeniem"
+	parameter_name = "mail_potwierdzenia"
+
+	def lookups(self, request, model_admin):
+		return (("nie", "nie wysłany"), ("tak", "wysłany"))
+
+	def queryset(self, request, queryset):
+		if self.value() == "nie":
+			return queryset.filter(mail_potwierdzenia_wyslany=False)
+		if self.value() == "tak":
+			return queryset.filter(mail_potwierdzenia_wyslany=True)
+		return queryset
+
+
 class OgloszenieInline(admin.StackedInline):
 	model = Ogloszenie
 	extra = 0
@@ -196,12 +237,16 @@ class RejsyAdmin(admin.ModelAdmin):
 class ZgloszenieAdmin(admin.ModelAdmin):
 	# Bez tokenu (klucz do strony uczestnika), statusu wzroku (dane o zdrowiu),
 	# adresu i daty urodzenia (K4).
-	list_display = ("imie", "nazwisko", "email", "telefon", "rejs", "status", "rola", "wachta", "data_zgloszenia")
-	list_filter = ("rejs", "status")
+	list_display = (
+		"imie", "nazwisko", "email", "telefon", "rejs", "status", "rola", "wachta",
+		"data_zgloszenia", "mail_potwierdzenia",
+	)
+	list_filter = ("rejs", "status", MailPotwierdzeniaFilter)
 	search_fields = ("imie", "nazwisko")
-	actions = [nowy_link, anonimizuj]
+	actions = [wyslij_ponownie_potwierdzenie, nowy_link, anonimizuj]
 	readonly_fields = (
 		"rejs_cena", "do_zaplaty", "suma_wplat", "data_zgloszenia",
+		"mail_potwierdzenia_wyslany", "mail_potwierdzenia_proba",
 		"rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano",
 	)
 	inlines = [WplataInline, PlatnoscPayUInline]
@@ -232,6 +277,10 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 			},
 		),
 		(
+			"Mail z potwierdzeniem",
+			{"fields": ("mail_potwierdzenia_wyslany", "mail_potwierdzenia_proba")},
+		),
+		(
 			"Zgody (RODO)",
 			{"fields": ("rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano")},
 		),
@@ -240,6 +289,11 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 			{"fields": ("rejs_cena", "suma_wplat", "do_zaplaty")},
 		),
 	)
+
+	@admin.display(description="mail z potwierdzeniem", ordering="mail_potwierdzenia_wyslany")
+	def mail_potwierdzenia(self, obj):
+		# tekst zamiast samej ikony, żeby nie polegać na kolorze i obrazku
+		return "wysłany" if obj.mail_potwierdzenia_wyslany else "NIE WYSŁANY"
 
 @admin.register(Dane_Dodatkowe)
 class Dane_DodatkoweAdmin(admin.ModelAdmin):

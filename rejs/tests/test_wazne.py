@@ -143,7 +143,7 @@ class MaileBledySmtpTests(TestCase):
 			)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(Zgloszenie.objects.count(), 1)
-		self.assertContains(response, "nie udało się wysłać maila")
+		self.assertContains(response, "nie możemy teraz wysłać do Ciebie maila z potwierdzeniem")
 
 
 @override_settings(MAILE_BEZ_ON_COMMIT=False, EMAIL_BACKEND="rejs.tests.test_wazne.FailingBackend")

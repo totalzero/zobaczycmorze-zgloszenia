@@ -1,4 +1,5 @@
 {% extends "rejs/base.html" %}
+{% load static %}
 
 {% block title %}Szczegóły zgłoszenia - {{ zgloszenie.rejs.nazwa }} - Zobaczyć Morze{% endblock %}
 
@@ -8,6 +9,27 @@
 
 {% block content %}
 <h1>Szczegóły Twojego zgłoszenia</h1>
+
+{% if mail_niewyslany %}
+{# Mail z potwierdzeniem nie wyszedł (W2). Jeden region z nagłówkiem; tuż po wysłaniu formularza fokus przechodzi na nagłówek (js/zgloszenie.js), bez role="alert". #}
+<section class="mail-niewyslany" aria-labelledby="mail-niewyslany-tytul">
+    <h2 id="mail-niewyslany-tytul" tabindex="-1"{% if fokus_mail %} data-fokus{% endif %}>Ważne: nie wysłaliśmy maila z potwierdzeniem</h2>
+    <p>Twoje zgłoszenie zostało zapisane. Niestety z przyczyn technicznych nie możemy teraz wysłać do Ciebie maila z potwierdzeniem.</p>
+
+    <h3>Zapisz link do swojego zgłoszenia</h3>
+    <p><strong>Ten link to jedyna droga do Twojego zgłoszenia.</strong> Pod nim sprawdzisz status, wpłaty i ogłoszenia, a po zakwalifikowaniu uzupełnisz dane do ubezpieczenia. Bez maila nie znajdziesz go nigdzie indziej, więc zapisz go teraz: skopiuj do notatek albo wyślij sam sobie.</p>
+    <p class="link-zgloszenia"><span class="link-zgloszenia-etykieta">Link do zgłoszenia:</span> <a id="link-zgloszenia" href="{{ mail_niewyslany.link }}">{{ mail_niewyslany.link }}</a></p>
+    <p><button type="button" class="button button-primary" id="kopiuj-link" data-link="{{ mail_niewyslany.link }}" hidden>Kopiuj link</button></p>
+    <p id="kopiuj-link-status" class="kopiuj-link-status" role="status" aria-live="polite"></p>
+    <p>Możesz też dodać tę stronę do zakładek: na komputerze skrótem Ctrl+D (na Macu Cmd+D), a w Safari na iPhonie przyciskiem Udostępnij, a potem „Dodaj zakładkę”.</p>
+    <p>Spróbujemy wysłać mail ponownie. W razie pytań napisz do nas: <a href="mailto:fundacja@zobaczycmorze.pl">fundacja@zobaczycmorze.pl</a>.</p>
+
+    <h3>Treść potwierdzenia, którą wysłalibyśmy mailem</h3>
+    <div class="tresc-potwierdzenia">
+        {% include "emails/_zgloszenie_utworzone_tresc.html" with zgl=mail_niewyslany.zgl rejs=mail_niewyslany.rejs link=mail_niewyslany.link %}
+    </div>
+</section>
+{% endif %}
 
 <div class="status-banner status-{{ zgloszenie.status|lower }}">
     <strong>Status zgłoszenia:</strong> {{ zgloszenie.get_status_display }}
@@ -178,4 +200,8 @@
     <p class="no-results">Brak ogłoszeń dla tego rejsu.</p>
     {% endif %}
 </section>
+{% endblock %}
+
+{% block extra_js %}
+{% if mail_niewyslany %}<script src="{% static 'js/zgloszenie.js' %}" defer></script>{% endif %}
 {% endblock %}

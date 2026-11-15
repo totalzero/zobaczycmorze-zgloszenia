@@ -8,6 +8,7 @@ from django.utils.timezone import localdate
 
 from .forms import Dane_DodatkoweForm, ZgloszenieForm
 from .models import Rejs, Zgloszenie
+from .signals import kontekst_potwierdzenia
 
 logger = logging.getLogger(__name__)
 
@@ -15,11 +16,9 @@ logger = logging.getLogger(__name__)
 # wypełniają je tylko automaty.
 POLE_PULAPKA = "strona_www"
 
-KOMUNIKAT_MAIL = (
-	"Zapisaliśmy dane, ale nie udało się wysłać maila z potwierdzeniem. "
-	"Zachowaj adres tej strony (dodaj ją do zakładek), bo to Twój link do zgłoszenia. "
-	"Prosimy też o kontakt z fundacją: fundacja@zobaczycmorze.pl."
-)
+# Klucz w sesji: tuż po wysłaniu formularza fokus idzie na komunikat o
+# niewysłanym mailu (raz, nie przy każdym wejściu na stronę).
+SESJA_FOKUS_MAIL = "fokus_mail_niewyslany"
 
 
 def index(request):
@@ -51,13 +50,18 @@ def zgloszenie_utworz(request, rejs_id):
 				# równoczesne wysłanie dwóch identycznych zgłoszeń (D10)
 				form.add_error(None, "Na ten rejs istnieje już zgłoszenie dla tej osoby.")
 			else:
-				if getattr(zgl, "_mail_wyslany", True) is False:
-					messages.warning(request, KOMUNIKAT_MAIL)
-				else:
+				# Wynik wysyłki czytamy z bazy: mail idzie po commit, a stan
+				# zapisuje signals.wyslij_potwierdzenie_zgloszenia (W2).
+				zgl.refresh_from_db(fields=["mail_potwierdzenia_wyslany"])
+				if zgl.mail_potwierdzenia_wyslany:
 					messages.success(
 						request,
 						"Dziękujemy, zgłoszenie zostało zapisane. Potwierdzenie z linkiem do tej strony wysłaliśmy mailem.",
 					)
+				else:
+					# bez osobnego komunikatu: strona zgłoszenia pokazuje ramkę
+					# o niewysłanym mailu i przenosi na nią fokus
+					request.session[SESJA_FOKUS_MAIL] = str(zgl.token)
 				return redirect("zgloszenie_details", token=zgl.token)
 	else:
 		form = ZgloszenieForm(initial={"rejs": rejs})
@@ -100,10 +104,17 @@ def zgloszenie_details(request, token):
 		zgloszenie.status == Zgloszenie.STATUS_ZAKWALIFIKOWANY
 		and not hasattr(zgloszenie, "dane_dodatkowe")
 	)
-	return render(request, "rejs/zgloszenie_details.html", {
+	kontekst = {
 		"zgloszenie": zgloszenie,
 		"brak_danych_dodatkowych": brak_danych,
-	})
+	}
+	fokus_mail = request.session.pop(SESJA_FOKUS_MAIL, None) == str(token)
+	if not zgloszenie.mail_potwierdzenia_wyslany and not zgloszenie.zanonimizowano:
+		# Mail z potwierdzeniem nie wyszedł: pokazujemy link i treść maila,
+		# dopóki ponowna wysyłka (akcja w panelu) się nie uda (W2).
+		kontekst["mail_niewyslany"] = kontekst_potwierdzenia(zgloszenie)
+		kontekst["fokus_mail"] = fokus_mail
+	return render(request, "rejs/zgloszenie_details.html", kontekst)
 
 
 def polityka_prywatnosci(request):

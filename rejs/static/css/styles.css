@@ -644,3 +644,37 @@ select[aria-invalid="true"] {
     display: inline-block;
     margin: var(--spacing-sm) var(--spacing-sm) 0 0;
 }
+
+/* Mail z potwierdzeniem nie wyszedł (W2): ramka z tekstem „Ważne:”,
+   więc znaczenie nie zależy od koloru. */
+.mail-niewyslany {
+    border: 3px solid var(--color-warning);
+    border-left-width: 10px;
+    border-radius: var(--border-radius);
+    padding: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+    background: #fff8e6;
+}
+
+.mail-niewyslany h2:focus {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 4px;
+}
+
+.link-zgloszenia {
+    font-size: 1.25rem;
+    padding: var(--spacing-sm);
+    background: var(--color-bg);
+    border: 2px dashed var(--color-border);
+    overflow-wrap: anywhere;
+}
+
+.link-zgloszenia-etykieta {
+    display: block;
+    font-weight: bold;
+}
+
+.tresc-potwierdzenia {
+    border-top: 1px solid var(--color-border-light);
+    padding-top: var(--spacing-sm);
+}

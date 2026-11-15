@@ -152,7 +152,7 @@ Poprawka: `instance = getattr(zgloszenie, "dane_dodatkowe", None)` i `Dane_Dodat
 
 ### W2. Błąd wysyłki maila daje 500 po zapisaniu danych albo cofa zapis w panelu (sprawdzone)
 
-**Stan (15.11.2026):** naprawione (211ed5a): maile po commit, błąd SMTP tylko w logu, uczestnik widzi komunikat. Pozostaje: kolejka z ponawianiem (nieudany mail nie jest wysyłany ponownie).
+**Stan (15.11.2026):** naprawione (211ed5a): maile po commit, błąd SMTP tylko w logu, uczestnik widzi komunikat. Pozostaje: kolejka z ponawianiem (nieudany mail nie jest wysyłany ponownie). Uzupełnienie (16.11.2026): wynik wysyłki potwierdzenia zapisywany w zgłoszeniu (`mail_potwierdzenia_wyslany`, data próby); dopóki mail nie wyjdzie, strona zgłoszenia pokazuje komunikat, link do zapisania (z „Kopiuj link”) i treść maila z tego samego szablonu, a w panelu jest filtr „mail z potwierdzeniem: nie wysłany” i akcja „Wyślij ponownie mail z potwierdzeniem” (ponawianie ręczne, automatycznej kolejki nadal brak).
 
 Gdzie: `rejs/mailers.py:47-52` (`raise`), `rejs/signals.py:26-117`.
 
@@ -297,7 +297,7 @@ Poprawka (do decyzji autora): pola `liczba_miejsc` i `koniec_rekrutacji`. Komuni
 
 ### W16. Dostępność: obsługa błędów formularza dla czytnika ekranu
 
-**Stan (15.11.2026):** naprawione (211ed5a): fokus na podsumowaniu (static/js/formularz.js), jeden role="alert", „Błąd:” w tytule, wskazówka przy duplikacie. Pozostaje: przycisk „wyślij ponownie link” i test z VoiceOverem i NVDA.
+**Stan (15.11.2026):** naprawione (211ed5a): fokus na podsumowaniu (static/js/formularz.js), jeden role="alert", „Błąd:” w tytule, wskazówka przy duplikacie. Komunikat o niewysłanym mailu (16.11.2026) to jeden region z nagłówkiem, na który fokus przechodzi raz po wysłaniu formularza, bez `role="alert"`, z ogłoszeniem kopiowania w `aria-live`. Pozostaje: przycisk „wyślij ponownie link” i test z VoiceOverem i NVDA.
 
 Gdzie: `rejs/templates/rejs/zgloszenie_form.html:18-33`, `58-62`, to samo w `dane_dodatkowe_form.html`.
 

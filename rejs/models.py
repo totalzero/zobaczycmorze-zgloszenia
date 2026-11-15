@@ -195,6 +195,15 @@ class Zgloszenie(models.Model):
 	)
 	token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 	data_zgloszenia = models.DateTimeField(auto_now_add=True, editable=False)
+	# Wynik wysyłki maila z potwierdzeniem zgłoszenia (W2). Dopóki mail nie
+	# wyjdzie, strona zgłoszenia pokazuje link do zapisania i treść maila.
+	mail_potwierdzenia_wyslany = models.BooleanField(
+		default=False, editable=False, verbose_name="mail z potwierdzeniem wysłany"
+	)
+	mail_potwierdzenia_proba = models.DateTimeField(
+		null=True, blank=True, editable=False,
+		verbose_name="ostatnia próba wysłania potwierdzenia",
+	)
 
 	def wiek_w_dniu(self, dzien) -> int:
 		born = self.data_urodzenia
