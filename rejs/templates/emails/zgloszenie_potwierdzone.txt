@@ -1,0 +1,17 @@
+Potwierdzamy przyjęcie zgłoszenia udziału w wydarzeniu {{ zgl.rejs.nazwa }}.
+Potwierdzamy, że zakwalifikowaliśmy Cię do udziału w tym wydarzeniu.
+
+Prosimy Cię o uzupełnienie danych w formularzu znajdującym się pod adresem:
+{{ link }}
+
+Podsumowanie finansów:
+wpłacono: {{ zgl.suma_wplat }} zł
+pozostało do zapłaty: {{ zgl.do_zaplaty }} zł
+
+Jeśli występuje nadpłata, zwrócimy Ci pieniądze jak najszybciej.
+
+Jeśli zgłosiłeś się na kilka wydarzeń, to zwracamy Twoją uwagę na to, że każde wydarzenie jest traktowane oddzielnie i dla każdego osobno rozliczane są wpłaty i osobno przeprowadzane kwalifikacje.
+
+W przypadku wątpliwości, prosimy o kontakt.
+
+{% include "emails/_footer.txt" %}

@@ -9,7 +9,7 @@ Identyfikator zgłoszenia: {{ zgl.id }}
 Uczestnik: {{ zgl.imie }} {{ zgl.nazwisko }}
 Data rozpoczęcia wydarzenia: {{ zgl.rejs.od }}
 Data zakończenia wydarzenia: {{ zgl.rejs.do }}
-Koszt wydarzenia: {{ zgl.rejs.cena }} zł.
-Suma wpłat: {{ finanse.suma_wplat}} zł.
+Koszt wydarzenia: {{ zgl.rejs_cena }} zł.
+Suma wpłat: {{ zgl.suma_wplat}} zł.
 
-{% include "_footer.txt" %}
+{% include "emails/_footer.txt" %}
