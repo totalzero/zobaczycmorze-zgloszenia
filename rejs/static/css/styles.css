@@ -592,3 +592,15 @@ select[aria-invalid="true"] {
         background: #fff;
     }
 }
+
+/* K6: klauzula informacyjna i oznaczenie treści do uzupełnienia */
+.klauzula {
+    margin: var(--spacing-lg) 0;
+    padding: var(--spacing-sm);
+    border-left: 4px solid var(--color-primary);
+}
+
+.do-uzupelnienia {
+    padding: var(--spacing-sm);
+    border: 2px dashed currentColor;
+}

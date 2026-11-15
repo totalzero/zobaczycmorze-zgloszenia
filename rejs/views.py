@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.timezone import localdate
 from .forms import Dane_DodatkoweForm, ZgloszenieForm
 from .models import Rejs, Zgloszenie
@@ -22,6 +23,7 @@ def zgloszenie_utworz(request, rejs_id):
 		if form.is_valid():
 			zgl = form.save(commit=False)
 			zgl.rejs = rejs
+			zgl.data_zgod = timezone.now()
 			zgl.save()
 			return redirect("zgloszenie_details", token=zgl.token)
 	else:
@@ -53,3 +55,7 @@ def zgloszenie_details(request, token):
 	if zgloszenie.status in ["QUALIFIED", "Zakwalifikowany"] and not hasattr(zgloszenie, "dane_dodatkowe"):
 		return redirect('dane_dodatkowe_form', token=token)
 	return render(request, "rejs/zgloszenie_details.html", {"zgloszenie": zgloszenie})
+
+
+def polityka_prywatnosci(request):
+	return render(request, "rejs/polityka_prywatnosci.html")

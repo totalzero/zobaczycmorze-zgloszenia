@@ -126,6 +126,17 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000").rstrip("/")
 
 
 # ==============================================================================
+# RODO (K6)
+# ==============================================================================
+# Adres polityki prywatności fundacji. Pusty: odnośniki prowadzą do strony
+# /polityka-prywatnosci/ z szablonem klauzuli do uzupełnienia przez fundację.
+POLITYKA_PRYWATNOSCI_URL = os.environ.get("POLITYKA_PRYWATNOSCI_URL", "").strip()
+# Okresy retencji (liczone od daty zakończenia rejsu) dla manage.py anonimizuj_dane.
+# Wartości domyślne są techniczne; okres ustala fundacja i wpisuje do polityki.
+RETENCJA_DANYCH_DODATKOWYCH_DNI = env_int("RETENCJA_DANYCH_DODATKOWYCH_DNI", 30)
+RETENCJA_ZGLOSZEN_DNI = env_int("RETENCJA_ZGLOSZEN_DNI", 365)
+
+# ==============================================================================
 # Application definition
 # ==============================================================================
 
@@ -161,6 +172,7 @@ TEMPLATES = [
 				"django.template.context_processors.request",
 				"django.contrib.auth.context_processors.auth",
 				"django.contrib.messages.context_processors.messages",
+				"rejs.context_processors.ustawienia_strony",
 			],
 		},
 	},

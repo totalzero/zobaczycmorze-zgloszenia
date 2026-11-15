@@ -1,5 +1,6 @@
 from django import forms
 from django.core.validators import RegexValidator
+from django.utils import timezone
 
 from .models import Zgloszenie, Dane_Dodatkowe
 
@@ -17,7 +18,7 @@ kod_pocztowy_validator = RegexValidator(
 class ZgloszenieForm(forms.ModelForm):
 	class Meta:
 		model = Zgloszenie
-		fields = ["imie", "nazwisko", "plec", "email", "telefon", "data_urodzenia", "adres", "kod_pocztowy", "miejscowosc", "wzrok", "obecnosc", "rozmiar_koszulki", "uwagi", "rodo"]
+		fields = ["imie", "nazwisko", "plec", "email", "telefon", "data_urodzenia", "adres", "kod_pocztowy", "miejscowosc", "wzrok", "obecnosc", "rozmiar_koszulki", "uwagi", "rodo", "zgoda_dane_zdrowotne"]
 		labels = {
 			"imie": "Imię",
 			"nazwisko": "Nazwisko",
@@ -33,6 +34,7 @@ class ZgloszenieForm(forms.ModelForm):
 			"rozmiar_koszulki": "Rozmiar Koszulki",
 			"uwagi": "Uwagi",
 			"rodo": "Zgoda na przetwarzanie danych osobowych",
+			"zgoda_dane_zdrowotne": "Zgoda na przetwarzanie informacji o stanie wzroku",
 		}
 		help_texts = {
 			"telefon": "Format: 9-15 cyfr, np. 123456789 lub +48123456789",
@@ -42,7 +44,8 @@ class ZgloszenieForm(forms.ModelForm):
 			"obecnosc": "Czy brałeś juz udział w rejsach zobaczyć morze?",
 			"rozmiar_koszulki": "wybierz swój właściwy rozmiar",
 			"uwagi": "przekaż nam ważne informację o sobie.",
-"rodo": "Zgadzam się na przetwarzanie danych osobowych.",
+			"rodo": "Wyrażam zgodę na przetwarzanie moich danych osobowych w celu rekrutacji i organizacji rejsu, zgodnie z klauzulą informacyjną i polityką prywatności (odnośnik nad przyciskiem wysyłania).",
+			"zgoda_dane_zdrowotne": "Wyrażam wyraźną zgodę na przetwarzanie informacji o stanie mojego wzroku (dane dotyczące zdrowia, art. 9 RODO) w celu kwalifikacji i organizacji rejsu. Zgodę mogę w każdej chwili wycofać.",
 		}
 		widgets = {
 			"imie": forms.TextInput(
@@ -199,6 +202,25 @@ class ZgloszenieForm(forms.ModelForm):
 			)
 
 		return rodo
+
+	def clean_zgoda_dane_zdrowotne(self):
+		zgoda = self.cleaned_data.get("zgoda_dane_zdrowotne")
+		if zgoda is not True:
+			raise forms.ValidationError(
+				"Bez zgody na przetwarzanie informacji o stanie wzroku nie możemy rozpatrzyć zgłoszenia."
+			)
+		return zgoda
+
+	def clean_data_urodzenia(self):
+		data = self.cleaned_data.get("data_urodzenia")
+		if data is None:
+			return data
+		dzis = timezone.localdate()
+		if data > dzis:
+			raise forms.ValidationError("Data urodzenia nie może być w przyszłości.")
+		if data.year < dzis.year - 120:
+			raise forms.ValidationError("Sprawdź rok urodzenia, wygląda na błędny.")
+		return data
 
 
 class Dane_DodatkoweForm(forms.ModelForm):

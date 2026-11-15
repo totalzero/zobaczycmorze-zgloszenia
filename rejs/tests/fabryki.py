@@ -43,6 +43,7 @@ def dane_zgloszenia(**pola):
 		"miejscowosc": "Gdynia",
 		"obecnosc": "nie",
 		"rodo": True,
+		"zgoda_dane_zdrowotne": True,
 		"wzrok": "NIEWIDOMY",
 	}
 	dane.update(pola)
@@ -70,6 +71,7 @@ def dane_formularza(**pola):
 		"wzrok": "NIEWIDOMY",
 		"uwagi": "",
 		"rodo": "on",
+		"zgoda_dane_zdrowotne": "on",
 	}
 	dane.update(pola)
 	return {k: v for k, v in dane.items() if v is not None}

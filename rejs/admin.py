@@ -32,6 +32,18 @@ def generate_report(modeladmin, request, queryset):
 	return generate_rejs_report(rejs, request.user)
 
 
+@admin.action(description="Anonimizuj wybrane zgłoszenia (RODO)", permissions=["delete"])
+def anonimizuj(modeladmin, request, queryset):
+	from rejs.management.commands.anonimizuj_dane import anonimizuj_zgloszenie
+
+	n = 0
+	for zgl in queryset.filter(zanonimizowano__isnull=True):
+		anonimizuj_zgloszenie(zgl)
+		n += 1
+	logger.info("Anonimizacja %s zgłoszeń przez %s", n, request.user.get_username())
+	modeladmin.message_user(request, f"Zanonimizowano zgłoszeń: {n}.")
+
+
 class OgloszenieInline(admin.StackedInline):
 	model = Ogloszenie
 	extra = 0
@@ -139,6 +151,7 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 	list_display = ("imie", "nazwisko", "email", "telefon", "rejs", "status", "rola", "wachta", "data_zgloszenia")
 	list_filter = ("rejs", "status")
 	search_fields = ("imie", "nazwisko")
+	actions = [anonimizuj]
 	readonly_fields = ("rejs_cena", "do_zaplaty", "suma_wplat")
 	inlines = [WplataInline]
 	fieldsets = (

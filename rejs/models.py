@@ -122,6 +122,18 @@ class Zgloszenie(models.Model):
 		choices=obecnosc_pola,
 		verbose_name="uczestnictwo w zobaczyć morze")
 	rodo = models.BooleanField(verbose_name="zgoda na przetwarzanie danych osobowych", help_text="zgadzam się na przetwarzanie danych osobowych zgodnie z polityką prywatności zobaczyć morze.")
+	# Art. 9 RODO: status wzroku to dane dotyczące zdrowia, potrzebna osobna,
+	# wyraźna zgoda (K6).
+	zgoda_dane_zdrowotne = models.BooleanField(
+		default=False,
+		verbose_name="zgoda na przetwarzanie danych o stanie zdrowia (wzrok)",
+	)
+	data_zgod = models.DateTimeField(
+		null=True, blank=True, editable=False, verbose_name="data wyrażenia zgód"
+	)
+	zanonimizowano = models.DateTimeField(
+		null=True, blank=True, editable=False, verbose_name="data anonimizacji"
+	)
 	status = models.CharField(max_length=20, choices=statusy, default=STATUS_NIEZAKWALIFIKOWANY)
 	rozmiar_koszulki = models.CharField(choices=rozmiary_koszulek, max_length=5, default="M", verbose_name="rozmiar koszulki")
 	uwagi = models.TextField(max_length=800, blank=True, null=True)

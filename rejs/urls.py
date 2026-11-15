@@ -4,6 +4,7 @@ from .views_payu import zaplac, payu_webhook, payu_continue
 
 urlpatterns = [
 	path("", views.index, name="index"),
+	path("polityka-prywatnosci/", views.polityka_prywatnosci, name="polityka_prywatnosci"),
 	path(
 		"rejs/<int:rejs_id>/zgloszenie/",
 		views.zgloszenie_utworz,
