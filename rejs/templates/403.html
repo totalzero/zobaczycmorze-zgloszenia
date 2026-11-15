@@ -1,0 +1,9 @@
+{% extends "rejs/base.html" %}
+
+{% block title %}Brak dostępu - Zobaczyć Morze{% endblock %}
+
+{% block content %}
+<h1>Brak dostępu</h1>
+<p>Nie masz dostępu do tej strony.</p>
+<p><a class="button" href="{% url 'index' %}">Przejdź do listy rejsów</a></p>
+{% endblock %}

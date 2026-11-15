@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from rejs.reports import generate_rejs_report
 from django.db.models import Q
 
-from .models import Ogloszenie, Rejs, Wachta, Wplata, Zgloszenie, Dane_Dodatkowe
+from .models import Dane_Dodatkowe, Ogloszenie, PlatnoscPayU, Rejs, Wachta, Wplata, Zgloszenie
 
 
 logger = logging.getLogger(__name__)
@@ -123,11 +123,43 @@ class WachtaInline(admin.TabularInline):
 	show_change_link = True
 
 
+class WplataInlineForm(forms.ModelForm):
+	class Meta:
+		model = Wplata
+		fields = ("kwota", "rodzaj", "opis")
+
+	def __init__(self, *args, **kwargs):
+		super().__init__(*args, **kwargs)
+		if self.instance.pk and self.instance.rodzaj == Wplata.RODZAJ_PAYU:
+			# wpłat z PayU nie poprawia się ręcznie (W7)
+			for f in self.fields.values():
+				f.disabled = True
+		else:
+			self.fields["rodzaj"].choices = [
+				c for c in self.fields["rodzaj"].choices if c[0] != Wplata.RODZAJ_PAYU
+			]
+
+
 class WplataInline(admin.TabularInline):
 	model = Wplata
+	form = WplataInlineForm
 	extra = 0
+	fields = ("kwota", "rodzaj", "opis", "data")
 	readonly_fields = ["data"]
 	ordering = ["data"]
+	# dowodów wpłat się nie usuwa (W13); pomyłkę koryguje się zwrotem
+	can_delete = False
+
+
+class PlatnoscPayUInline(admin.TabularInline):
+	model = PlatnoscPayU
+	extra = 0
+	fields = ("utworzona", "typ", "kwota", "status", "payu_order_id")
+	readonly_fields = fields
+	can_delete = False
+
+	def has_add_permission(self, request, obj=None):
+		return False
 
 
 class ZgloszenieInline(admin.TabularInline):
@@ -152,26 +184,43 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 	list_filter = ("rejs", "status")
 	search_fields = ("imie", "nazwisko")
 	actions = [anonimizuj]
-	readonly_fields = ("rejs_cena", "do_zaplaty", "suma_wplat")
-	inlines = [WplataInline]
+	readonly_fields = (
+		"rejs_cena", "do_zaplaty", "suma_wplat", "data_zgloszenia",
+		"rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano",
+	)
+	inlines = [WplataInline, PlatnoscPayUInline]
 	fieldsets = (
 		(
-			"Dane zgłoszenia:",
+			"Dane zgłoszenia",
 			{
 				"fields": (
+					"rejs",
+					"status",
+					"rola",
+					"wachta",
 					"imie",
 					"nazwisko",
 					"email",
 					"telefon",
-					"status",
+					"data_urodzenia",
+					"plec",
+					"adres",
+					"kod_pocztowy",
+					"miejscowosc",
 					"wzrok",
-					"rejs",
-					"wachta",
+					"obecnosc",
+					"rozmiar_koszulki",
+					"uwagi",
+					"data_zgloszenia",
 				)
 			},
 		),
 		(
-			"Rozliczenie:",
+			"Zgody (RODO)",
+			{"fields": ("rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano")},
+		),
+		(
+			"Rozliczenie",
 			{"fields": ("rejs_cena", "suma_wplat", "do_zaplaty")},
 		),
 	)
@@ -204,3 +253,45 @@ class Dane_DodatkoweAdmin(admin.ModelAdmin):
 		if self._pelny_dostep(request):
 			return ()
 		return self.MASKOWANE
+
+
+@admin.register(Wplata)
+class WplataAdmin(admin.ModelAdmin):
+	list_display = ("data", "zgloszenie", "rejs", "rodzaj", "kwota", "opis")
+	list_filter = ("rodzaj", "zgloszenie__rejs")
+	search_fields = ("zgloszenie__nazwisko", "zgloszenie__imie", "zrodlo_id", "opis")
+	list_select_related = ("zgloszenie__rejs",)
+	readonly_fields = ("data", "zrodlo_id")
+	date_hierarchy = "data"
+
+	@admin.display(description="rejs", ordering="zgloszenie__rejs")
+	def rejs(self, obj):
+		return obj.zgloszenie.rejs
+
+	def get_readonly_fields(self, request, obj=None):
+		if obj is not None and obj.rodzaj == Wplata.RODZAJ_PAYU:
+			return ("data", "zrodlo_id", "kwota", "rodzaj", "zgloszenie")
+		return self.readonly_fields
+
+	def has_delete_permission(self, request, obj=None):
+		# dowody wpłat zostają (W13); pomyłkę koryguje się zwrotem
+		return False
+
+
+@admin.register(PlatnoscPayU)
+class PlatnoscPayUAdmin(admin.ModelAdmin):
+	"""Podgląd płatności PayU do uzgadniania z wyciągiem (tylko do odczytu)."""
+	list_display = ("utworzona", "zgloszenie", "typ", "kwota", "status", "payu_order_id")
+	list_filter = ("status", "typ", "zgloszenie__rejs")
+	search_fields = ("payu_order_id", "zgloszenie__nazwisko")
+	date_hierarchy = "utworzona"
+	list_select_related = ("zgloszenie",)
+
+	def get_readonly_fields(self, request, obj=None):
+		return [f.name for f in PlatnoscPayU._meta.fields]
+
+	def has_add_permission(self, request):
+		return False
+
+	def has_delete_permission(self, request, obj=None):
+		return False

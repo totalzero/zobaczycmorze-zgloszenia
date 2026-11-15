@@ -1,94 +1,80 @@
+import datetime
+
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side
 
 
+NIEBEZPIECZNE_POCZATKI = ("=", "+", "-", "@", "\t", "\r", "\n", "|", "%")
+
+
 def bezpieczna_wartosc(val):
-	"""Na razie bez zmian; zabezpieczenie przed formułami w poprawce W10."""
+	"""Tekst od użytkownika zaczynający się od znaku formuły dostaje apostrof
+	na początku, więc Excel/LibreOffice traktują go jako tekst (W10)."""
+	if isinstance(val, str) and val.startswith(NIEBEZPIECZNE_POCZATKI):
+		return "'" + val
 	return val
 
 
-class ExcelExporter:
-	def __init__(self, filename):
-		self.wb = Workbook()
-		self.filename = filename
+def wpisz(cell, val):
+	cell.value = bezpieczna_wartosc(val)
+	if isinstance(val, str):
+		cell.data_type = "s"
+	elif isinstance(val, datetime.datetime):
+		cell.number_format = "DD.MM.YYYY HH:MM"
+	elif isinstance(val, datetime.date):
+		cell.number_format = "DD.MM.YYYY"
 
-	def save(self):
-		self.wb.save(self.filename)
+
+class ExcelExporter:
+	def __init__(self):
+		self.wb = Workbook()
+
+	def _tabela(self, ws, rows):
+		headers = list(rows[0].keys())
+		ws.append(headers)
+		for cell in ws[1]:
+			cell.font = Font(bold=True)
+		for row_idx, r in enumerate(rows, start=2):
+			for col_idx, val in enumerate(r.values(), start=1):
+				wpisz(ws.cell(row=row_idx, column=col_idx), val)
+		ws.freeze_panes = "A2"
 
 	# ---------- ZAŁOGA ----------
 	def add_zaloga(self, rows):
 		ws = self.wb.active
 		ws.title = "Załoga"
-
-		if not rows:
-			return
-
-		headers = list(rows[0].keys())
-		ws.append(headers)
-
-		for cell in ws[1]:
-			cell.font = Font(bold=True)
-
-		for row_idx, r in enumerate(rows, start=2):
-			values = list(r.values())
-
-			dob_index = headers.index("data urodzenia") + 1
-			wiek_index = headers.index("wiek") + 1
-
-			for col_idx, val in enumerate(values, start=1):
-				cell = ws.cell(row=row_idx, column=col_idx)
-
-				# --- FORMUŁA WIEKU ---
-				if col_idx == wiek_index:
-					col_letter = ws.cell(row=1, column=dob_index).column_letter
-					cell.value = f'=DATEDIF({col_letter}{row_idx},TODAY(),"Y")'
-				else:
-					cell.value = val
+		if rows:
+			self._tabela(ws, rows)
 
 	# ---------- WACHTY ----------
 	def add_wachty(self, wachty):
 		ws = self.wb.create_sheet("Wachty")
-
+		row = 1
 		for w in wachty:
-			ws.append([f"Wachta: {w['nazwa']}"])
-			ws.append(["Imię", "Nazwisko", "Rola"])
-
+			wpisz(ws.cell(row=row, column=1), f"Wachta: {w['nazwa']}")
+			ws.cell(row=row, column=1).font = Font(bold=True)
+			row += 1
+			for col, val in enumerate(["Imię", "Nazwisko", "Rola"], start=1):
+				ws.cell(row=row, column=col, value=val).font = Font(bold=True)
+			row += 1
 			for c in w["czlonkowie"]:
-				ws.append([c["imie"], c["nazwisko"], c["rola"]])
-
-			ws.append([])
+				for col, val in enumerate([c["imie"], c["nazwisko"], c["rola"]], start=1):
+					wpisz(ws.cell(row=row, column=col), val)
+				row += 1
+			row += 1
 
 	# ---------- WPŁATY ----------
 	def add_wplaty(self, rows):
 		ws = self.wb.create_sheet("Wpłaty")
-
-		if not rows:
-			return
-
-		headers = rows[0].keys()
-		ws.append(list(headers))
-
-		for cell in ws[1]:
-			cell.font = Font(bold=True)
-
-		for r in rows:
-			ws.append(list(r.values()))
+		if rows:
+			self._tabela(ws, rows)
 
 	# ---------- DANE WRAŻLIWE ----------
 	def add_dane_wrazliwe(self, rows):
 		if not rows:
 			return
-
 		ws = self.wb.create_sheet("Dane wrażliwe")
-
-		headers = rows[0].keys()
-		ws.append(list(headers))
-
-		for cell in ws[1]:
-			cell.font = Font(bold=True)
-
-		for r in rows:
-			ws.append(list(r.values()))
+		self._tabela(ws, rows)
 
 	# ---------- CREW LIST ----------
 	def add_crew_list(self, rows):
@@ -168,7 +154,7 @@ class ExcelExporter:
 					if hasattr(val, "strftime"):
 						val = val.strftime("%d.%m.%Y")
 				cell = ws.cell(row=data_row, column=col)
-				cell.value = bezpieczna_wartosc(val)
+				wpisz(cell, val)
 				style_cell(cell, center=header in centrowane)
 
 			data_row += 1

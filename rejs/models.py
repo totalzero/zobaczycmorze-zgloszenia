@@ -1,28 +1,68 @@
-import datetime
+import logging
 import uuid
-import base64
 from decimal import Decimal
+
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 from django.db.models import Case, Sum, When
 from django.forms import ValidationError
 from django.urls import reverse
-from cryptography.fernet import Fernet
-from django.conf import settings
-from datetime import date
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
-fernet = Fernet(settings.DJANGO_FIELD_ENCRYPTION_KEY.encode())
+def _zbuduj_szyfrator():
+	"""Aktualny klucz szyfruje, stare (DJANGO_FIELD_ENCRYPTION_OLD_KEYS) tylko odczytują."""
+	klucze = [settings.DJANGO_FIELD_ENCRYPTION_KEY] + list(
+		getattr(settings, "DJANGO_FIELD_ENCRYPTION_OLD_KEYS", [])
+	)
+	try:
+		return MultiFernet([Fernet(k.encode()) for k in klucze])
+	except (ValueError, TypeError) as e:
+		raise ImproperlyConfigured(
+			"DJANGO_FIELD_ENCRYPTION_KEY (lub klucz z DJANGO_FIELD_ENCRYPTION_OLD_KEYS) "
+			"nie jest poprawnym kluczem Fernet."
+		) from e
+
+
+fernet = _zbuduj_szyfrator()
+
+
+class DaneNiedostepne(str):
+	"""Wartość, której nie dało się odszyfrować (zły lub utracony klucz).
+
+	Wyświetla się jako „[dane niedostępne]”, a przy zapisie obiektu do bazy
+	wraca oryginalny szyfrogram, więc dane nie zostają nadpisane.
+	"""
+
+	def __new__(cls, szyfrogram):
+		obj = super().__new__(cls, "[dane niedostępne]")
+		obj.szyfrogram = szyfrogram
+		return obj
+
 
 class EncryptedTextField(models.TextField):
 	def from_db_value(self, value, expression, connection):
 		if value is None:
 			return value
-		return fernet.decrypt(value.encode()).decode()
+		try:
+			return fernet.decrypt(value.encode()).decode()
+		except InvalidToken:
+			logger.error(
+				"Nie udało się odszyfrować pola %s (zły klucz DJANGO_FIELD_ENCRYPTION_KEY?)",
+				self.name,
+			)
+			return DaneNiedostepne(value)
 
 	def get_prep_value(self, value):
 		if value is None:
 			return value
-		return fernet.encrypt(value.encode()).decode()
+		if isinstance(value, DaneNiedostepne):
+			return value.szyfrogram
+		return fernet.encrypt(str(value).encode()).decode()
 
 
 class Rejs(models.Model):
@@ -92,7 +132,7 @@ class Zgloszenie(models.Model):
 	role_pola = [("ZALOGANT", "załogant"), ("OFICER-WACHTY", "oficer wachty"), ("starszy-oficer", "starszy oficer")]
 	rozmiary_koszulek = [
 		("XS", "XS"),
-		("S", "s"),
+		("S", "S"),
 		("M", "M"),
 		("L", "L"),
 		("XL", "XL"),
@@ -140,11 +180,11 @@ class Zgloszenie(models.Model):
 	wzrok = models.CharField(
 		max_length=25,
 		choices=wzrok_statusy,
-		default=wzrok_statusy[0],
 		verbose_name="Status wzroku",
 	)
 	rola = models.CharField(max_length=25, default="ZALOGANT", choices=role_pola)
-	rejs = models.ForeignKey(Rejs, on_delete=models.CASCADE, related_name="zgloszenia")
+	# PROTECT: usunięcie rejsu nie może skasować zgłoszeń z historią wpłat (W13)
+	rejs = models.ForeignKey(Rejs, on_delete=models.PROTECT, related_name="zgloszenia")
 	wachta = models.ForeignKey(
 		Wachta,
 		related_name="czlonkowie",
@@ -155,15 +195,19 @@ class Zgloszenie(models.Model):
 	token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 	data_zgloszenia = models.DateTimeField(auto_now_add=True, editable=False)
 
+	def wiek_w_dniu(self, dzien) -> int:
+		born = self.data_urodzenia
+		return dzien.year - born.year - ((dzien.month, dzien.day) < (born.month, born.day))
+
 	@property
 	def wiek(self) -> int:
-		today = date.today()
-		born = self.data_urodzenia
-		return (
-			today.year
-			- born.year
-			- ((today.month, today.day) < (born.month, born.day))
-		)
+		"""Wiek dziś (czas lokalny, nie UTC serwera)."""
+		return self.wiek_w_dniu(timezone.localdate())
+
+	@property
+	def wiek_na_rejsie(self) -> int:
+		"""Wiek w dniu rozpoczęcia rejsu (ubezpieczenie, crew list)."""
+		return self.wiek_w_dniu(self.rejs.od)
 
 
 	@property
@@ -194,6 +238,14 @@ class Zgloszenie(models.Model):
 	@property
 	def do_zaplaty(self):
 		return self.rejs.cena - self.suma_wplat
+
+	@property
+	def nadplata(self):
+		return max(Decimal("0"), -self.do_zaplaty)
+
+	@property
+	def brakujaca_zaliczka(self):
+		return max(Decimal("0"), self.rejs.zaliczka - self.suma_wplat)
 
 	def __str__(self):
 		return f"{self.imie} {self.nazwisko}"
@@ -226,16 +278,14 @@ class Wplata(models.Model):
 		default=0, blank=False, null=False, max_digits=10, decimal_places=2
 	)
 	data = models.DateTimeField(auto_now_add=True)
-	rodzaj = models.CharField(max_length=7, default=rodzaje[1], choices=rodzaje)
+	rodzaj = models.CharField(max_length=7, default="wplata", choices=rodzaje)
 	opis = models.CharField(max_length=255, blank=True, null=True)
-	rodzaj_id = models.CharField(null=True, blank=True, max_length=64)
-	zrodlo_id = models.CharField(null=True, blank=True, max_length=255)
+	zrodlo_id = models.CharField(null=True, blank=True, max_length=255, editable=False)
+	# PROTECT: dowody wpłat trzeba przechowywać (W13); zamiast usuwać, anonimizować
 	zgloszenie = models.ForeignKey(
 		Zgloszenie,
 		related_name="wplaty",
-		on_delete=models.CASCADE,
-		blank=True,
-		null=True,
+		on_delete=models.PROTECT,
 	)
 
 	class Meta:
@@ -285,18 +335,16 @@ class Dane_Dodatkowe(models.Model):
 		on_delete=models.CASCADE,
 		related_name="dane_dodatkowe"
 	)
-	poz1 = EncryptedTextField(max_length=13,
-						   null = False,
+	poz1 = EncryptedTextField(max_length=11,
+						   null=False,
 						   blank=False,
-						   default="12345678900",
-						   verbose_name="pesel")
+						   verbose_name="PESEL")
 	poz2 = EncryptedTextField(max_length=14,
 								  choices=typ_dokumentu,
-								  default=typ_dokumentu[0],
 								  verbose_name="typ dokumentu")
 	poz3 = EncryptedTextField(blank=False,
 						   null=False,
-						   default="ABC123",
+						   max_length=30,
 						   verbose_name="numer dokumentu")
 	pos4 = EncryptedTextField(null=False, blank=False, verbose_name="miejsce urodzenia", default="", max_length=100)
 	pos5 = EncryptedTextField(null=False, blank=False, default="", verbose_name="obywatelstwo", max_length=50)
@@ -353,11 +401,12 @@ class PlatnoscPayU(models.Model):
 
 	zgloszenie = models.ForeignKey(
 		"Zgloszenie",
-		on_delete=models.CASCADE,
+		on_delete=models.PROTECT,
 		related_name="platnosci_payu",
 	)
 
 	payu_order_id = models.CharField(max_length=64, blank=True, null=True)
+	redirect_uri = models.URLField(max_length=1000, blank=True, default="")
 	kwota = models.DecimalField(max_digits=10, decimal_places=2)
 	typ = models.CharField(max_length=20, choices=TYP_CHOICES)
 	status = models.CharField(

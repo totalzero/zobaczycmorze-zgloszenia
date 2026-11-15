@@ -93,6 +93,10 @@ if not DJANGO_FIELD_ENCRYPTION_KEY:
 		"Uwaga: zmiana klucza przy istniejącej bazie czyni dane nieczytelnymi."
 	)
 
+# Rotacja klucza pól: dotychczasowe klucze (oddzielone przecinkami) służą tylko
+# do odczytu; po dodaniu nowego klucza uruchom manage.py zaszyfruj_ponownie.
+DJANGO_FIELD_ENCRYPTION_OLD_KEYS = env_list("DJANGO_FIELD_ENCRYPTION_OLD_KEYS")
+
 # HTTPS. Domyślnie włączone, gdy DEBUG=False. Na instancji testowej po samym HTTP
 # ustaw HTTPS=False (albo pojedyncze opcje poniżej) w .env.
 HTTPS = env_bool("HTTPS", not DEBUG and not TESTING)
@@ -148,7 +152,23 @@ INSTALLED_APPS = [
 	"django.contrib.sessions",
 	"django.contrib.messages",
 	"django.contrib.staticfiles",
+	"axes",
 ]
+
+# Ograniczenie prób logowania do panelu (W8): po 5 nieudanych próbach dla
+# pary użytkownik + adres IP blokada na godzinę.
+AUTHENTICATION_BACKENDS = [
+	"axes.backends.AxesStandaloneBackend",
+	"django.contrib.auth.backends.ModelBackend",
+]
+AXES_FAILURE_LIMIT = env_int("AXES_FAILURE_LIMIT", 5)
+AXES_COOLOFF_TIME = env_int("AXES_COOLOFF_HOURS", 1)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_RESET_ON_SUCCESS = True
+# za nginx adres klienta jest w X-Real-IP (nagłówek ustawia nginx, gunicorn
+# słucha tylko na gnieździe unixowym, więc klient nie może go podrobić)
+AXES_CLIENT_IP_CALLABLE = "rejs.utils.adres_ip_klienta"
+AXES_LOCKOUT_TEMPLATE = "rejs/zablokowane_logowanie.html"
 
 MIDDLEWARE = [
 	"django.middleware.security.SecurityMiddleware",
@@ -158,6 +178,7 @@ MIDDLEWARE = [
 	"django.contrib.auth.middleware.AuthenticationMiddleware",
 	"django.contrib.messages.middleware.MessageMiddleware",
 	"django.middleware.clickjacking.XFrameOptionsMiddleware",
+	"axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "zm_zgloszenia.urls"
@@ -186,12 +207,20 @@ WSGI_APPLICATION = "zm_zgloszenia.wsgi.application"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 # ==============================================================================
 
-DATABASES = {
-	"default": {
-		"ENGINE": "django.db.backends.sqlite3",
-		"NAME": BASE_DIR / "db.sqlite3",
+# DATABASE_URL (np. postgres://uzytkownik:haslo@localhost:5432/zobaczycmorze)
+# albo, gdy pusty, SQLite w db.sqlite3.
+_database_url = os.environ.get("DATABASE_URL", "").strip()
+if _database_url:
+	import dj_database_url
+
+	DATABASES = {"default": dj_database_url.parse(_database_url, conn_max_age=60, conn_health_checks=True)}
+else:
+	DATABASES = {
+		"default": {
+			"ENGINE": "django.db.backends.sqlite3",
+			"NAME": BASE_DIR / "db.sqlite3",
+		}
 	}
-}
 
 
 # ==============================================================================
@@ -261,21 +290,59 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@zobaczycmorze.pl")
+# Adres, na który uczestnicy odpowiadają na maile (Reply-To)
+EMAIL_REPLY_TO = env_list("EMAIL_REPLY_TO") or ["fundacja@zobaczycmorze.pl"]
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
+SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
+# Adresy dostające raporty błędów 500, format: "Imię Nazwisko <adres>,adres2"
+ADMINS = [(a, a) for a in env_list("ADMINS")]
+
+# ==============================================================================
+# Logowanie: wszystko na stderr (gunicorn -> journald). Bez treści formularzy.
+# ==============================================================================
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+LOGGING = {
+	"version": 1,
+	"disable_existing_loggers": False,
+	"formatters": {
+		"prosty": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+	},
+	"handlers": {
+		"konsola": {"class": "logging.StreamHandler", "formatter": "prosty"},
+		"mail_admins": {
+			"class": "django.utils.log.AdminEmailHandler",
+			"level": "ERROR",
+			"filters": ["tylko_produkcja"],
+		},
+	},
+	"filters": {
+		"tylko_produkcja": {"()": "django.utils.log.RequireDebugFalse"},
+	},
+	"root": {"handlers": ["konsola"], "level": "WARNING"},
+	"loggers": {
+		"django": {"handlers": ["konsola"], "level": "INFO", "propagate": False},
+		"django.request": {"handlers": ["konsola", "mail_admins"], "level": "ERROR", "propagate": False},
+		"django.security": {"handlers": ["konsola", "mail_admins"], "level": "WARNING", "propagate": False},
+		"rejs": {"handlers": ["konsola", "mail_admins"], "level": LOG_LEVEL, "propagate": False},
+		"axes": {"handlers": ["konsola"], "level": "WARNING", "propagate": False},
+	},
+}
 
 
 PAYU = {
-	"ENV": os.getenv("PAYU_ENV", "sandbox"),
+	"ENV": os.getenv("PAYU_ENV", "sandbox").strip() or "sandbox",
 	"CLIENT_ID": os.getenv("PAYU_CLIENT_ID"),
 	"CLIENT_SECRET": os.getenv("PAYU_CLIENT_SECRET"),
 	"POS_ID": os.getenv("PAYU_POS_ID"),
 	"WEBHOOK_SECRET": os.getenv("WEBHOOK_SECRET"),
-	"PAYU_API_URL": os.getenv("PAYU_API_URL"),
 }
 
-#FORCE_SCRIPT_NAME = '/zgloszenia'
-#STATIC_URL = '/zgloszenia/static/'
-#STATIC_ROOT = '/home/riqskkdgbd/domains/zobaczycmorze.pl/public_html/zgloszenia/static'
 
 if TESTING:
 	# szybsze testy (hasła kont testowych)
 	PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+	AXES_ENABLED = env_bool("AXES_ENABLED", False)
+	# TestCase trzyma cały test w transakcji, więc on_commit by się nie wykonał;
+	# zachowanie z on_commit sprawdzają testy oparte na TransactionTestCase.
+	MAILE_BEZ_ON_COMMIT = True
+	LOGGING["loggers"]["rejs"]["handlers"] = ["konsola"]

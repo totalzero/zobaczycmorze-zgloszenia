@@ -9,12 +9,16 @@
 {% block content %}
 <h1>Szczegóły Twojego zgłoszenia</h1>
 
-<!-- Baner statusu -->
-<div class="status-banner status-{{ zgloszenie.status|lower }}"
-     role="status"
-     aria-label="Status zgłoszenia">
-    <strong>Status:</strong> {{ zgloszenie.get_status_display }}
+<div class="status-banner status-{{ zgloszenie.status|lower }}">
+    <strong>Status zgłoszenia:</strong> {{ zgloszenie.get_status_display }}
 </div>
+
+{% if brak_danych_dodatkowych %}
+<div class="form-instructions">
+    <p><strong>Zostałeś zakwalifikowany lub zakwalifikowana na rejs.</strong> Prosimy o uzupełnienie danych potrzebnych do ubezpieczenia i listy załogi (PESEL, dokument tożsamości).</p>
+    <p><a class="button button-primary" href="{% url 'dane_dodatkowe_form' zgloszenie.token %}">Uzupełnij dane do ubezpieczenia</a></p>
+</div>
+{% endif %}
 
 <!-- Sekcja: Dane osobowe -->
 <section class="content-section" aria-labelledby="section-personal">
@@ -56,22 +60,20 @@
             <dt>Status wzroku:</dt>
             <dd>{{ zgloszenie.get_wzrok_display }}</dd>
         </div>
-        <div class="detail-row">
-            <dt>Status zgłoszenia:</dt>
-            <dd>{{ zgloszenie.get_status_display }}</dd>
-        </div>
         {% if zgloszenie.dane_dodatkowe %}
         <div class="detail-row">
-            <dt>pesel::</dt>
-            <dd>{{ zgloszenie.dane_dodatkowe.masked_pesel }}</dd>
+            <dt>PESEL:</dt>
+            <dd>{{ zgloszenie.dane_dodatkowe.masked_pesel }} <span class="sr-only">(widoczne tylko ostatnie cyfry)</span></dd>
         </div>
         <div class="detail-row">
-            <dt>dokument:</dt>
+            <dt>Dokument:</dt>
             <dd>{{ zgloszenie.dane_dodatkowe.get_poz2_display }} {{ zgloszenie.dane_dodatkowe.masked_dokument }}</dd>
         </div>
-    
-    {% endif %}
+        {% endif %}
     </dl>
+    {% if zgloszenie.dane_dodatkowe and zgloszenie.status == 'Zakwalifikowany' %}
+    <p><a href="{% url 'dane_dodatkowe_form' zgloszenie.token %}">Popraw dane do ubezpieczenia</a></p>
+    {% endif %}
 </section>
 
 <!-- Sekcja: Płatności -->
@@ -87,30 +89,34 @@
             <dt>Suma wpłat:</dt>
             <dd>{{ zgloszenie.suma_wplat }} zł</dd>
         </div>
-        <div class="detail-row {% if zgloszenie.do_zaplaty > 0 %}highlight-warning{% else %}highlight-success{% endif %}">
-            <dt>Pozostało do zapłaty:</dt>
+        {% with do_zaplaty=zgloszenie.do_zaplaty suma=zgloszenie.suma_wplat %}
+        <div class="detail-row {% if do_zaplaty > 0 %}highlight-warning{% else %}highlight-success{% endif %}">
+            <dt>{% if do_zaplaty < 0 %}Nadpłata:{% else %}Pozostało do zapłaty:{% endif %}</dt>
             <dd>
-                <strong>{{ zgloszenie.do_zaplaty }} zł</strong>
-                {% if zgloszenie.do_zaplaty == 0 %}
-                <span class="badge badge-success">Opłacono</span>
+                {% if do_zaplaty < 0 %}
+                <strong>{{ zgloszenie.nadplata }} zł</strong> (zwrócimy ją)
+                {% else %}
+                <strong>{{ do_zaplaty }} zł</strong>
+                {% if do_zaplaty == 0 %}<span class="badge badge-success">Opłacono</span>{% endif %}
                 {% endif %}
             </dd>
         </div>
-        <div>
-            {% if zgloszenie.suma_wplat < zgloszenie.rejs.zaliczka %}
-<a href="{% url 'zaplac' zgloszenie.token 'zaliczka' %}">
-    Opłać zaliczkę
-</a>
-{% endif %}
-
-{% if zgloszenie.status == 'Zakwalifikowany' and zgloszenie.do_zaplaty > 0 %}
-<a href="{% url 'zaplac' zgloszenie.token 'reszta' %}">
-    Opłać pozostałą kwotę
-</a>
-{% endif %}
-
-        </div>
     </dl>
+
+    {% if payu_wlaczone and zgloszenie.status != 'Odrzucone' %}
+    {% if suma < zgloszenie.rejs.zaliczka %}
+    <form method="post" action="{% url 'zaplac' zgloszenie.token 'zaliczka' %}" class="platnosc-form">
+        {% csrf_token %}
+        <button type="submit" class="button button-primary">Opłać zaliczkę {{ zgloszenie.brakujaca_zaliczka }} zł przez PayU</button>
+    </form>
+    {% elif zgloszenie.status == 'Zakwalifikowany' and do_zaplaty > 0 %}
+    <form method="post" action="{% url 'zaplac' zgloszenie.token 'reszta' %}" class="platnosc-form">
+        {% csrf_token %}
+        <button type="submit" class="button button-primary">Opłać pozostałą kwotę {{ do_zaplaty }} zł przez PayU</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% endwith %}
 </section>
 {% if zgloszenie.wachta %}
 <section class="content-section" aria-labelledby="section-watch">

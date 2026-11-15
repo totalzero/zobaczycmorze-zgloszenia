@@ -1,72 +1,37 @@
 {% extends "rejs/base.html" %}
 
-{% block title %}Uzupełnij dane zgłoszenia: {{ zgloszenie.imie }} {{ zgloszenie.nazwisko }} {% endblock %}
+{% block title %}{% if form.errors %}Błąd: {% endif %}Dane do ubezpieczenia - {{ rejs.nazwa }} - Zobaczyć Morze{% endblock %}
 
 {% block nav %}
-<a href="{% url 'index' %}">&larr; Powrót do listy rejsów</a>
+<a href="{{ zgloszenie.get_absolute_url }}">&larr; Powrót do zgłoszenia</a>
 {% endblock %}
 
 {% block content %}
-<h1>Dane dodatkowe</h1>
+<h1>Dane do ubezpieczenia i listy załogi</h1>
 
 <div class="cruise-card">
     <p><strong>Rejs:</strong> {{ rejs.nazwa }}</p>
     <p><strong>Termin:</strong> {{ rejs.od|date:'j E Y' }} &ndash; {{ rejs.do|date:'j E Y' }}</p>
-    <p><strong>Trasa:</strong> {{ rejs.start }} &rarr; {{ rejs.koniec }}</p>
+    <p><strong>Uczestnik:</strong> {{ zgloszenie.imie }} {{ zgloszenie.nazwisko }}</p>
 </div>
 
-{% if form.errors %}
-<div role="alert" aria-labelledby="error-summary-heading" class="error-summary">
-    <h2 id="error-summary-heading">Formularz zawiera błędy</h2>
-    <p>Popraw poniższe pola i spróbuj ponownie:</p>
-    <ul>
-        {% for field in form %}
-            {% for error in field.errors %}
-            <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>
-            {% endfor %}
-        {% endfor %}
-        {% for error in form.non_field_errors %}
-        <li>{{ error }}</li>
-        {% endfor %}
-    </ul>
-</div>
+{% if edycja %}
+<p class="form-instructions">Dane są już zapisane. Możesz je poprawić i zapisać ponownie.</p>
 {% endif %}
+
+{% include "rejs/_bledy_formularza.html" %}
 
 <form method="post" novalidate aria-describedby="form-instructions">
     {% csrf_token %}
 
     <p id="form-instructions" class="form-instructions">
-        Pola oznaczone gwiazdką (<span aria-hidden="true">*</span><span class="sr-only">gwiazdką</span>) są wymagane.
+        Pola oznaczone gwiazdką są wymagane. Dane są przechowywane w postaci zaszyfrowanej i służą do ubezpieczenia oraz listy załogi.
     </p>
 
-    {% for field in form %}
-    <div class="form-group {% if field.errors %}has-error{% endif %}">
-        <label for="{{ field.id_for_label }}">
-            {{ field.label }}
-            {% if field.field.required %}
-            <span aria-hidden="true" class="required-marker">*</span>
-            <span class="sr-only">(pole wymagane)</span>
-            {% endif %}
-        </label>
-
-        {% if field.help_text %}
-        <p id="{{ field.id_for_label }}-hint" class="field-hint">
-            {{ field.help_text }}
-        </p>
-        {% endif %}
-
-        {% if field.errors %}
-        <p id="{{ field.id_for_label }}-error" class="field-error" role="alert">
-            {{ field.errors.0 }}
-        </p>
-        {% endif %}
-
-        {{ field }}
-    </div>
-    {% endfor %}
+    {% include "rejs/_pola_formularza.html" %}
 
     <button type="submit" class="button button-primary">
-        Wyślij
+        Zapisz dane
     </button>
 </form>
 {% endblock %}

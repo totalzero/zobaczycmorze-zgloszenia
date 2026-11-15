@@ -1,12 +1,14 @@
+import datetime
+
 from django import forms
 from django.core.validators import RegexValidator
 from django.utils import timezone
 
-from .models import Zgloszenie, Dane_Dodatkowe
+from .models import Dane_Dodatkowe, Zgloszenie
 
 telefon_validator = RegexValidator(
 	regex=r"^\+?\d{9,15}$",
-	message="Numer telefonu musi zawierać 9-15 cyfr, opcjonalnie z + na początku.",
+	message="Numer telefonu musi zawierać od 9 do 15 cyfr, opcjonalnie z + na początku.",
 )
 
 kod_pocztowy_validator = RegexValidator(
@@ -14,8 +16,71 @@ kod_pocztowy_validator = RegexValidator(
 	message="Kod pocztowy musi mieć format XX-XXX (np. 00-001).",
 )
 
+# Pusta opcja list wyboru. Czytnik ekranu odczytuje ją jako słowa, a nie
+# „minus minus minus” jak domyślne „---------” (W17).
+PUSTA_OPCJA = ("", "— wybierz —")
 
-class ZgloszenieForm(forms.ModelForm):
+FORMATY_DATY = ["%d.%m.%Y", "%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d"]
+
+
+def sprawdz_pesel(pesel):
+	"""Zwraca datę urodzenia zakodowaną w PESEL-u albo rzuca ValidationError."""
+	if len(pesel) != 11 or not pesel.isdigit():
+		raise forms.ValidationError("PESEL musi składać się z 11 cyfr.")
+	wagi = (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)
+	suma = sum(int(c) * w for c, w in zip(pesel[:10], wagi))
+	if (10 - suma % 10) % 10 != int(pesel[10]):
+		raise forms.ValidationError("Numer PESEL jest niepoprawny (błędna cyfra kontrolna). Sprawdź, czy nie ma literówki.")
+	rok, miesiac, dzien = int(pesel[0:2]), int(pesel[2:4]), int(pesel[4:6])
+	stulecia = {0: 1900, 20: 2000, 40: 2100, 60: 2200, 80: 1800}
+	przesuniecie = (miesiac // 20) * 20
+	try:
+		return datetime.date(stulecia[przesuniecie] + rok, miesiac - przesuniecie, dzien)
+	except (KeyError, ValueError):
+		raise forms.ValidationError("Numer PESEL jest niepoprawny (błędna data).")
+
+
+class DostepnyFormularzMixin:
+	"""aria-describedby ze wskazówką i błędem oraz aria-invalid przy błędzie.
+
+	Atrybuty błędów ustawiane są po walidacji (full_clean), a nie w
+	konstruktorze, więc samo utworzenie formularza niczego nie waliduje (D17).
+	"""
+
+	def _ustaw_aria(self):
+		for name, field in self.fields.items():
+			describedby = []
+			if field.help_text:
+				describedby.append(f"id_{name}-hint")
+			if self.is_bound and hasattr(self, "_errors") and self._errors and self._errors.get(name):
+				describedby.append(f"id_{name}-error")
+				field.widget.attrs["aria-invalid"] = "true"
+			else:
+				field.widget.attrs.pop("aria-invalid", None)
+			if describedby:
+				field.widget.attrs["aria-describedby"] = " ".join(describedby)
+
+	def full_clean(self):
+		super().full_clean()
+		self._ustaw_aria()
+
+	def _pusta_opcja(self, *nazwy):
+		for name in nazwy:
+			field = self.fields[name]
+			field.choices = [PUSTA_OPCJA] + [c for c in field.choices if c[0] != ""]
+
+
+class ZgloszenieForm(DostepnyFormularzMixin, forms.ModelForm):
+	data_urodzenia = forms.DateField(
+		label="Data urodzenia",
+		input_formats=FORMATY_DATY,
+		help_text="Format: dd.mm.rrrr, np. 05.10.1990",
+		widget=forms.DateInput(
+			format="%d.%m.%Y",
+			attrs={"autocomplete": "bday", "placeholder": "dd.mm.rrrr"},
+		),
+	)
+
 	class Meta:
 		model = Zgloszenie
 		fields = ["imie", "nazwisko", "plec", "email", "telefon", "data_urodzenia", "adres", "kod_pocztowy", "miejscowosc", "wzrok", "obecnosc", "rozmiar_koszulki", "uwagi", "rodo", "zgoda_dane_zdrowotne"]
@@ -25,124 +90,41 @@ class ZgloszenieForm(forms.ModelForm):
 			"plec": "Płeć",
 			"email": "Adres e-mail",
 			"telefon": "Numer telefonu",
-			"data_urodzenia": "Data urodzenia",
-			"adres": "Adres",
+			"adres": "Adres (ulica i numer)",
 			"kod_pocztowy": "Kod pocztowy",
 			"miejscowosc": "Miejscowość",
 			"wzrok": "Status wzroku",
 			"obecnosc": "Udział w poprzednich rejsach",
-			"rozmiar_koszulki": "Rozmiar Koszulki",
+			"rozmiar_koszulki": "Rozmiar koszulki",
 			"uwagi": "Uwagi",
 			"rodo": "Zgoda na przetwarzanie danych osobowych",
 			"zgoda_dane_zdrowotne": "Zgoda na przetwarzanie informacji o stanie wzroku",
 		}
 		help_texts = {
-			"telefon": "Format: 9-15 cyfr, np. 123456789 lub +48123456789",
-			"data_urodzenia": "Podaj date urodzenia w formacie dd.mm.rrrr (np. 05.10.1990)",
+			"telefon": "Od 9 do 15 cyfr, np. 123456789 lub +48123456789",
 			"kod_pocztowy": "Format: 00-000",
-"wzrok": "Wybierz opcję najbliższą Twojej sytuacji",
-			"obecnosc": "Czy brałeś juz udział w rejsach zobaczyć morze?",
-			"rozmiar_koszulki": "wybierz swój właściwy rozmiar",
-			"uwagi": "przekaż nam ważne informację o sobie.",
+			"wzrok": "Wybierz opcję najbliższą Twojej sytuacji",
+			"obecnosc": "Czy brałeś lub brałaś już udział w rejsach Zobaczyć Morze?",
+			"rozmiar_koszulki": "Rozmiar koszulki, którą otrzymasz na rejsie",
+			"uwagi": "Pole nieobowiązkowe. Nie musisz tu podawać informacji o zdrowiu.",
 			"rodo": "Wyrażam zgodę na przetwarzanie moich danych osobowych w celu rekrutacji i organizacji rejsu, zgodnie z klauzulą informacyjną i polityką prywatności (odnośnik nad przyciskiem wysyłania).",
 			"zgoda_dane_zdrowotne": "Wyrażam wyraźną zgodę na przetwarzanie informacji o stanie mojego wzroku (dane dotyczące zdrowia, art. 9 RODO) w celu kwalifikacji i organizacji rejsu. Zgodę mogę w każdej chwili wycofać.",
 		}
 		widgets = {
-			"imie": forms.TextInput(
-				attrs={
-					"autocomplete": "given-name",
-					"aria-required": "true",
-				}
-			),
-			"nazwisko": forms.TextInput(
-				attrs={
-					"autocomplete": "family-name",
-					"aria-required": "true",
-				}
-			),
-			"plec": forms.Select(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"email": forms.EmailInput(
-				attrs={
-					"autocomplete": "email",
-					"aria-required": "true",
-				}
-			),
-			"telefon": forms.TextInput(
-				attrs={
-					"autocomplete": "tel",
-					"inputmode": "tel",
-					"aria-required": "true",
-				}
-			),
-			"data_urodzenia": forms.DateInput(
-				format="%d.%m.%Y",
-				attrs={
-					"autocomplete": "bday",
-					"inputmode": "date",
-					"placeholder": "dd.mm.rrrr",
-					"aria-required": "true",
-				}
-			),
-			"adres": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"kod_pocztowy": forms.TextInput(
-				attrs={
-					"inputmode": "numeric",
-					"aria-required": "true",
-				}
-			),
-			"miejscowosc": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"wzrok": forms.Select(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"obecnosc": forms.Select(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"rozmiar_koszulki": forms.Select(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"uwagi": forms.Textarea(
-				attrs= {
-					"aria-required": "false",
-				}
-			),
-			"rodo": forms.CheckboxInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
+			"imie": forms.TextInput(attrs={"autocomplete": "given-name"}),
+			"nazwisko": forms.TextInput(attrs={"autocomplete": "family-name"}),
+			"email": forms.EmailInput(attrs={"autocomplete": "email"}),
+			"telefon": forms.TextInput(attrs={"autocomplete": "tel", "inputmode": "tel"}),
+			"adres": forms.TextInput(attrs={"autocomplete": "street-address"}),
+			"kod_pocztowy": forms.TextInput(attrs={"autocomplete": "postal-code", "inputmode": "numeric"}),
+			"miejscowosc": forms.TextInput(attrs={"autocomplete": "address-level2"}),
+			"uwagi": forms.Textarea(attrs={"rows": 4}),
 		}
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
-
-		for field_name, field in self.fields.items():
-			describedby = []
-			if field.help_text:
-				describedby.append(f"id_{field_name}-hint")
-			if self.errors.get(field_name):
-				describedby.append(f"id_{field_name}-error")
-				field.widget.attrs["aria-invalid"] = "true"
-			if describedby:
-				field.widget.attrs["aria-describedby"] = " ".join(describedby)
-
+		self._pusta_opcja("plec", "wzrok", "obecnosc")
+		self._ustaw_aria()
 
 	def clean(self):
 		cleaned = super().clean()
@@ -153,7 +135,7 @@ class ZgloszenieForm(forms.ModelForm):
 		if not (imie and nazwisko and email):
 			return cleaned
 
-		rejs = self.initial.get("rejs") or self.instance.rejs
+		rejs = self.initial.get("rejs") or (self.instance.rejs if self.instance.rejs_id else None)
 
 		if rejs:
 			istnieje = Zgloszenie.objects.filter(
@@ -165,7 +147,10 @@ class ZgloszenieForm(forms.ModelForm):
 
 			if istnieje:
 				raise forms.ValidationError(
-					"Na ten rejs istnieje już zgłoszenie dla tej osoby."
+					"Na ten rejs istnieje już zgłoszenie dla tej osoby. Link do zgłoszenia "
+					"wysłaliśmy mailem po pierwszym zapisie. Jeśli go nie masz, napisz do "
+					"fundacji: fundacja@zobaczycmorze.pl.",
+					code="duplikat",
 				)
 
 		return cleaned
@@ -188,19 +173,15 @@ class ZgloszenieForm(forms.ModelForm):
 		if kod.isdigit() and len(kod) == 5:
 			kod = f"{kod[:2]}-{kod[2:]}"
 
-		# walidacja właściwa
 		kod_pocztowy_validator(kod)
-
 		return kod
-	
+
 	def clean_rodo(self):
 		rodo = self.cleaned_data.get("rodo")
-
 		if rodo is not True:
 			raise forms.ValidationError(
 				"Aby wysłać formularz, musisz wyrazić zgodę na przetwarzanie danych osobowych."
 			)
-
 		return rodo
 
 	def clean_zgoda_dane_zdrowotne(self):
@@ -223,7 +204,14 @@ class ZgloszenieForm(forms.ModelForm):
 		return data
 
 
-class Dane_DodatkoweForm(forms.ModelForm):
+class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
+	pos6 = forms.DateField(
+		label="Data ważności dokumentu",
+		input_formats=FORMATY_DATY,
+		help_text="Format: dd.mm.rrrr. Dokument musi być ważny do końca rejsu.",
+		widget=forms.DateInput(format="%d.%m.%Y", attrs={"placeholder": "dd.mm.rrrr", "autocomplete": "off"}),
+	)
+
 	class Meta:
 		model = Dane_Dodatkowe
 		fields = [
@@ -235,65 +223,54 @@ class Dane_DodatkoweForm(forms.ModelForm):
 			"pos5",
 		]
 		labels = {
-			"poz1": "pesel",
-			"poz2": "typ dokumentu",
-			"poz3": "numer dokumentu",
-			"pos4": "miejsce urodzenia",
-			"pos5": "obywatelstwo",
-			"pos6": "data ważności dokumentu",
+			"poz1": "PESEL",
+			"poz2": "Typ dokumentu",
+			"poz3": "Numer dokumentu",
+			"pos4": "Miejsce urodzenia",
+			"pos5": "Obywatelstwo",
 		}
 		help_texts = {
-			"poz1": "podaj swój pesel",
-			"poz2": "wybierz dokument który według procedur oddasz przy zaokrętowaniu się.",
-			"poz3": "podaj numer dokumentu który oddasz przy zaokrętowaniu.",
-			"pos4": "podaj miejsce urodzenia zgodnie z dokumentem",
-			"pos5": "podaj obywatelstwo",
-			"pos6": "podaj datę ważności dokumentu",
+			"poz1": "11 cyfr",
+			"poz2": "Dokument, który oddasz przy zaokrętowaniu",
+			"poz3": "Numer dokumentu, który oddasz przy zaokrętowaniu",
+			"pos4": "Miejscowość urodzenia zgodnie z dokumentem",
+			"pos5": "Np. polskie",
 		}
 		widgets = {
-			"poz1": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"poz2": forms.Select(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"poz3": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"pos6": forms.DateInput(
-				format="%d.%m.%Y",
-				attrs={
-					"type": "date",
-					"aria-required": "true",
-				}
-			),
-			"pos4": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
-			"pos5": forms.TextInput(
-				attrs={
-					"aria-required": "true",
-				}
-			),
+			"poz1": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "11", "autocomplete": "off"}),
+			"poz2": forms.Select(),
+			"poz3": forms.TextInput(attrs={"autocomplete": "off", "maxlength": "30"}),
+			"pos4": forms.TextInput(attrs={"maxlength": "100"}),
+			"pos5": forms.TextInput(attrs={"maxlength": "50"}),
 		}
 
-	def __init__(self, *args, **kwargs):
+	def __init__(self, *args, zgloszenie=None, **kwargs):
+		self.zgloszenie = zgloszenie
 		super().__init__(*args, **kwargs)
+		self.fields["poz2"].choices = [PUSTA_OPCJA] + list(Dane_Dodatkowe.typ_dokumentu)
+		self._ustaw_aria()
 
-		for field_name, field in self.fields.items():
-			describedby = []
-			if field.help_text:
-				describedby.append(f"id_{field_name}-hint")
-			if self.errors.get(field_name):
-				describedby.append(f"id_{field_name}-error")
-				field.widget.attrs["aria-invalid"] = "true"
-			if describedby:
-				field.widget.attrs["aria-describedby"] = " ".join(describedby)
+	def clean_poz1(self):
+		pesel = (self.cleaned_data.get("poz1") or "").replace(" ", "")
+		data = sprawdz_pesel(pesel)
+		zgl = self.zgloszenie
+		if zgl is not None and zgl.data_urodzenia and data != zgl.data_urodzenia:
+			raise forms.ValidationError(
+				"PESEL nie zgadza się z datą urodzenia podaną w zgłoszeniu "
+				f"({zgl.data_urodzenia:%d.%m.%Y}). Sprawdź numer albo napisz do fundacji."
+			)
+		return pesel
+
+	def clean_poz3(self):
+		return (self.cleaned_data.get("poz3") or "").strip().upper()
+
+	def clean_pos6(self):
+		data = self.cleaned_data.get("pos6")
+		if data is None:
+			return data
+		koniec = self.zgloszenie.rejs.do if self.zgloszenie is not None else timezone.localdate()
+		if data < koniec:
+			raise forms.ValidationError(
+				f"Dokument musi być ważny co najmniej do końca rejsu ({koniec:%d.%m.%Y})."
+			)
+		return data

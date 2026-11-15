@@ -11,8 +11,9 @@
 <body>
     <a href="#main-content" class="skip-link">Przejdź do treści głównej</a>
 
-    <header class="site-header" role="banner">
-        <h1>Zobaczyć Morze</h1>
+    <header class="site-header">
+        {# Nazwa serwisu nie jest nagłówkiem: jedyny h1 na stronie to tytuł treści (D1). #}
+        <p class="site-name"><a href="{% url 'index' %}">Zobaczyć Morze</a></p>
         <p>System zgłoszeń na rejsy</p>
         <nav aria-label="Nawigacja główna">
             {% block nav %}
@@ -21,14 +22,23 @@
         </nav>
     </header>
 
-    <main id="main-content" class="site-main" role="main">
+    <main id="main-content" class="site-main" tabindex="-1">
+        {% if messages %}
+        <div class="komunikaty" role="status">
+            {% for message in messages %}
+            <p class="komunikat komunikat-{{ message.tags }}">{{ message }}</p>
+            {% endfor %}
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="site-footer" role="contentinfo">
+    <footer class="site-footer">
         <p>&copy; {% now "Y" %} Fundacja Zobaczyć Morze</p>
+        <p><a href="{{ polityka_prywatnosci_url }}">Polityka prywatności</a></p>
     </footer>
 
+    <script src="{% static 'js/formularz.js' %}" defer></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

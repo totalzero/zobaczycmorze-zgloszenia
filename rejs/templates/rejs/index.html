@@ -39,14 +39,13 @@
 
             {% if rejs.opis %}
             <div class="cruise-description">
-                <p>{{ rejs.opis }}</p>
+                {{ rejs.opis|linebreaks }}
             </div>
             {% endif %}
 
             <a href="{% url 'zgloszenie_utworz' rejs.id %}"
-               class="button button-primary"
-               aria-label="Zapisz się na rejs {{ rejs.nazwa }}">
-                Zapisz się na ten rejs
+               class="button button-primary">
+                Zapisz się na ten rejs<span class="sr-only">: {{ rejs.nazwa }}</span>
             </a>
         </article>
     </li>

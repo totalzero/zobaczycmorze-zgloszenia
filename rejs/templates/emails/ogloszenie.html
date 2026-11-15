@@ -1,7 +1,10 @@
-<p>Dzień dobry {{ zgl.imie }}</p>
-<p>do rejsu: {{ zgl.rejs.nazwa }} zostało dodane nowe ogłoszenie</p>
+{% extends "emails/_baza.html" %}
+{% block tresc %}
+<p>Dzień dobry {{ zgl.imie }},</p>
+<p>do rejsu {{ zgl.rejs.nazwa }} zostało dodane nowe ogłoszenie.</p>
 
-<h5>{{ ogloszenie.tytul }}</h5>
-<p>{{ ogloszenie.text }}</p>
+<h2>{{ ogloszenie.tytul }}</h2>
+{{ ogloszenie.text|linebreaks }}
 
-{% include "emails/_footer.html" %}
+<p>Wszystkie ogłoszenia znajdziesz na stronie zgłoszenia: <a href="{{ link }}">{{ link }}</a></p>
+{% endblock %}

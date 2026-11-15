@@ -1,5 +1,6 @@
 from django.http import HttpResponse
-from django.utils.timezone import now
+from django.utils.text import slugify
+from django.utils.timezone import localdate
 from .builder import RaportRejsuBuilder
 from .excel import ExcelExporter
 
@@ -8,7 +9,9 @@ def generate_rejs_report(rejs, user):
 	builder = RaportRejsuBuilder(rejs, user)
 
 	# ---------- NAZWA PLIKU ----------
-	filename = f"raport_rejsu_{rejs.nazwa}_{now().strftime('%Y-%m-%d')}.xlsx"
+	# nazwa pliku bez polskich znaków i cudzysłowów (W19)
+	nazwa = slugify(rejs.nazwa.replace("ł", "l").replace("Ł", "L")) or f"rejs-{rejs.pk}"
+	filename = f"raport_rejsu_{nazwa}_{localdate():%Y-%m-%d}.xlsx"
 
 	# ---------- BUILDER ----------
 	zaloga = builder.build_zaloga()
@@ -18,8 +21,7 @@ def generate_rejs_report(rejs, user):
 	crew_list = builder.build_crew_list()
 
 	# ---------- EXCEL ----------
-	# filename nie jest potrzebny, bo zapisujemy do HttpResponse
-	exporter = ExcelExporter(filename=None)
+	exporter = ExcelExporter()
 
 	if zaloga:
 		exporter.add_zaloga(zaloga)

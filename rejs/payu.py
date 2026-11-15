@@ -1,5 +1,8 @@
+from decimal import Decimal
+
 import requests
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 PAYU_URLS = {
 	"sandbox": "https://secure.snd.payu.com",
@@ -9,7 +12,10 @@ PAYU_URLS = {
 
 class PayUClient:
 	def __init__(self):
-		self.base_url = PAYU_URLS[settings.PAYU["ENV"]]
+		env = settings.PAYU["ENV"]
+		if env not in PAYU_URLS:
+			raise ImproperlyConfigured(f"PAYU_ENV musi być 'sandbox' albo 'production', jest {env!r}")
+		self.base_url = PAYU_URLS[env]
 		self.client_id = settings.PAYU["CLIENT_ID"]
 		self.client_secret = settings.PAYU["CLIENT_SECRET"]
 		self.pos_id = settings.PAYU["POS_ID"]
@@ -27,24 +33,25 @@ class PayUClient:
 		r.raise_for_status()
 		return r.json()["access_token"]
 
-	def create_order(self, *, kwota, opis, email, notify_url, continue_url):
+	def create_order(self, *, kwota, opis, email, notify_url, continue_url, customer_ip=None):
 		token = self.get_token()
+		grosze = int((Decimal(kwota) * 100).quantize(Decimal("1")))
 
 		data = {
 			"notifyUrl": notify_url,
 			"continueUrl": continue_url,
-			"customerIp": "127.0.0.1",
+			"customerIp": customer_ip or "127.0.0.1",
 			"merchantPosId": self.pos_id,
 			"description": opis,
 			"currencyCode": "PLN",
-			"totalAmount": int(kwota * 100),
+			"totalAmount": grosze,
 			"buyer": {
 				"email": email,
 			},
 			"products": [
 				{
 					"name": opis,
-					"unitPrice": int(kwota * 100),
+					"unitPrice": grosze,
 					"quantity": 1,
 				}
 			],

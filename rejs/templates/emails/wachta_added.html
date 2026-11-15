@@ -1,7 +1,7 @@
-<p><b>Dzień dobry {{ zgl.imie }} {{zgl.nazwisko }}.</b></p>
-<p>dodaliśmy ciebie do wachty {{ wachta.nazwa }} </p>
+{% extends "emails/_baza.html" %}
+{% block tresc %}
+<p><b>Dzień dobry {{ zgl.imie }} {{ zgl.nazwisko }},</b></p>
+<p>dodaliśmy Cię do wachty {{ wachta.nazwa }}.</p>
 
-<p>Więcej szczegółów znajdziesz pod tym linkiem:</p>
-<a href="{{ link }}">szczegóły zgłoszenia</a>
-
-{% include "emails/_footer.html" %}
+<p>Więcej szczegółów, w tym skład wachty, znajdziesz na stronie zgłoszenia: <a href="{{ link }}">{{ link }}</a></p>
+{% endblock %}

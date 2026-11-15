@@ -94,20 +94,25 @@ cp .env.example .env
 
 ### Wymagane zmienne
 
-| Zmienna | Opis | Przykład |
-|---------|------|----------|
-| `SECRET_KEY` | Klucz bezpieczeństwa Django | Wygeneruj komendą w `.env.example` |
+- `SECRET_KEY`: klucz Django. Bez niego aplikacja nie wystartuje (wyjątek: `DEBUG=True` na komputerze programisty).
+- `DJANGO_FIELD_ENCRYPTION_KEY`: klucz szyfrowania PESEL-i i danych dokumentów. Bez niego aplikacja nie wystartuje.
 
-### Opcjonalne zmienne
+### Najważniejsze opcjonalne zmienne
 
-| Zmienna | Opis | Domyślna wartość |
-|---------|------|------------------|
-| `DEBUG` | Tryb debugowania | `True` |
-| `ALLOWED_HOSTS` | Dozwolone hosty (przecinkami) | (puste) |
-| `SITE_URL` | URL strony (do linków w emailach) | `http://localhost:8000` |
-| `EMAIL_*` | Konfiguracja SMTP | Backend konsolowy |
+Pełna lista z opisami jest w `.env.example`.
 
-**Uwaga:** Bez pliku `.env` lub bez ustawionego `SECRET_KEY` aplikacja nie uruchomi się i wyświetli komunikat z instrukcjami.
+- `DEBUG`: domyślnie `False`.
+- `HTTPS`: domyślnie `True` przy `DEBUG=False` (przekierowanie na HTTPS, ciasteczka secure, HSTS). Na instancji po samym HTTP ustaw `HTTPS=False`.
+- `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SITE_URL`.
+- `DATABASE_URL`: PostgreSQL (`postgres://…`); pusty oznacza SQLite.
+- `EMAIL_*`, `EMAIL_REPLY_TO`, `ADMINS`: poczta i raporty błędów.
+- `POLITYKA_PRYWATNOSCI_URL`, `RETENCJA_*`: RODO.
+- `PAYU_*`, `WEBHOOK_SECRET`: płatności.
+
+## Polecenia zarządzania
+
+- `python manage.py anonimizuj_dane [--dry-run]`: usuwa dane do ubezpieczenia i anonimizuje zgłoszenia po okresach retencji. Uruchamiać codziennie z crona.
+- `python manage.py zaszyfruj_ponownie`: po zmianie klucza szyfrowania (stary klucz w `DJANGO_FIELD_ENCRYPTION_OLD_KEYS`).
 
 ## Kolejne uruchomienia
 
@@ -151,6 +156,8 @@ poe test
 # Lub bezpośrednio
 python manage.py test
 ```
+
+Testy nie potrzebują pliku `.env`: przy `manage.py test` brakujące `SECRET_KEY` i klucz szyfrowania są generowane losowo na czas przebiegu. Te same testy uruchamia GitHub Actions (`.github/workflows/testy.yml`).
 
 ## Struktura projektu
 
@@ -204,12 +211,7 @@ Panel jest zaprojektowany tak, aby był prosty i intuicyjny. Jeśli masz problem
 
 Przed wdrożeniem na serwer produkcyjny:
 
-1. Wygeneruj nowy `SECRET_KEY` i ustaw w `.env`
-2. Ustaw `DEBUG=False`
-3. Skonfiguruj `ALLOWED_HOSTS` z domeną produkcyjną
-4. Skonfiguruj `SITE_URL` z pełnym adresem strony
-5. Skonfiguruj prawdziwy backend email (SMTP)
-6. Rozważ migrację na PostgreSQL
+Lista kontrolna jest w `docs/AUDYT.md` i `docs/WDROZENIE.md`. W skrócie: nowe klucze w `.env`, `DEBUG=False`, HTTPS z certyfikatem (`HTTPS=True`), `ALLOWED_HOSTS` i `SITE_URL` z domeną produkcyjną, SMTP fundacji, klucze PayU, treść polityki prywatności, cron z `anonimizuj_dane`, `manage.py check --deploy`.
 ## Wdrożenie aplikacji (bez UV, bez poe – czysty Python + pip)
 
 Poniższe kroki opisują pełną konfigurację i uruchomienie aplikacji przy użyciu standardowego Pythona i `pip`.

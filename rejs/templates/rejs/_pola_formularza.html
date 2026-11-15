@@ -1,0 +1,27 @@
+{% for field in form %}
+<div class="form-group {% if field.errors %}has-error{% endif %}{% if field.widget_type == 'checkbox' %} form-group-checkbox{% endif %}">
+    {% if field.widget_type == 'checkbox' %}
+    {{ field }}
+    <label for="{{ field.id_for_label }}">
+        {{ field.label }}{% if field.field.required %}<span aria-hidden="true" class="required-marker"> *</span><span class="sr-only"> (pole wymagane)</span>{% endif %}
+    </label>
+    {% else %}
+    <label for="{{ field.id_for_label }}">
+        {{ field.label }}{% if field.field.required %}<span aria-hidden="true" class="required-marker"> *</span><span class="sr-only"> (pole wymagane)</span>{% endif %}
+    </label>
+    {% endif %}
+
+    {% if field.help_text %}
+    <p id="{{ field.id_for_label }}-hint" class="field-hint">{{ field.help_text }}</p>
+    {% endif %}
+
+    {% if field.errors %}
+    {# bez role="alert": błąd jest podpięty do pola przez aria-describedby #}
+    <p id="{{ field.id_for_label }}-error" class="field-error">
+        <span class="sr-only">Błąd: </span>{{ field.errors.0 }}
+    </p>
+    {% endif %}
+
+    {% if field.widget_type != 'checkbox' %}{{ field }}{% endif %}
+</div>
+{% endfor %}

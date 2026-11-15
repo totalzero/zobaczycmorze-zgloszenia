@@ -1,5 +1,10 @@
 import json
 import logging
+from datetime import timedelta
+
+from django.conf import settings
+from django.urls import reverse
+from django.utils import timezone
 
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -10,6 +15,7 @@ from rejs.payu import PayUClient
 from .models import PlatnoscPayU, Zgloszenie
 from .payu_verify import BrakKluczaPayU, verify_payu_signature
 from .platnosci import NiezgodnaKwota, zastosuj_status
+from .utils import adres_ip_klienta
 
 logger = logging.getLogger(__name__)
 
@@ -59,43 +65,78 @@ def payu_webhook(request):
 	return HttpResponse("OK")
 
 
+@require_POST
 def zaplac(request, token, typ):
+	"""Tworzy zamówienie PayU. Tylko POST z CSRF (W3): linki GET w mailach
+	i skanery poczty nie mogą zakładać zamówień."""
 	zgl = get_object_or_404(Zgloszenie, token=token)
+	if zgl.zanonimizowano:
+		raise Http404()
 
+	def odmowa(komunikat):
+		return render(request, "payu/error.html", {"message": komunikat, "zgloszenie": zgl}, status=400)
+
+	if zgl.status == Zgloszenie.STATUS_ODRZUCONE:
+		return odmowa("Zgłoszenie zostało odrzucone, płatność nie jest możliwa.")
+
+	suma = zgl.suma_wplat
 	if typ == "zaliczka":
-		kwota = zgl.rejs.zaliczka
-
+		if suma >= zgl.rejs.zaliczka:
+			return odmowa("Zaliczka jest już opłacona.")
+		kwota = zgl.rejs.zaliczka - suma
 	elif typ == "reszta":
 		if zgl.status != Zgloszenie.STATUS_ZAKWALIFIKOWANY:
 			raise Http404()
 		kwota = zgl.do_zaplaty
-
+		if kwota <= 0:
+			return odmowa("Rejs jest już w pełni opłacony.")
 	else:
 		raise Http404()
 
-	platnosc = PlatnoscPayU.objects.create(
-		zgloszenie=zgl,
-		kwota=kwota,
-		typ=typ,
+	# Ponowne kliknięcie w ciągu 15 minut: to samo zamówienie zamiast nowego.
+	niedawno = timezone.now() - timedelta(minutes=15)
+	istniejaca = (
+		PlatnoscPayU.objects.filter(
+			zgloszenie=zgl, typ=typ, kwota=kwota,
+			status=PlatnoscPayU.STATUS_PENDING, utworzona__gte=niedawno,
+		)
+		.exclude(redirect_uri="")
+		.order_by("-utworzona")
+		.first()
 	)
+	if istniejaca:
+		return redirect(istniejaca.redirect_uri)
 
-	client = PayUClient()
-	result = client.create_order(
-		kwota=kwota,
-		opis=f"{zgl.rejs.nazwa} – {typ}",
-		email=zgl.email,
-		notify_url=request.build_absolute_uri("/payu/webhook/"),
-		continue_url=request.build_absolute_uri(
-		f"/payu/continue/{zgl.token}/{platnosc.id}/"
-)
+	platnosc = PlatnoscPayU.objects.create(zgloszenie=zgl, kwota=kwota, typ=typ)
+	baza = settings.SITE_URL.rstrip("/")
+	try:
+		result = PayUClient().create_order(
+			kwota=kwota,
+			opis=f"{zgl.rejs.nazwa} – {typ}",
+			email=zgl.email,
+			notify_url=baza + reverse("payu_webhook"),
+			continue_url=baza + reverse(
+				"payu_continue", kwargs={"token": zgl.token, "platnosc_id": platnosc.id}
+			),
+			customer_ip=adres_ip_klienta(request),
+		)
+		order_id = result["orderId"]
+		redirect_uri = result["redirectUri"]
+	except Exception:
+		logger.exception("PayU: nie udało się utworzyć zamówienia dla płatności %s", platnosc.pk)
+		platnosc.status = PlatnoscPayU.STATUS_CANCELED
+		platnosc.save(update_fields=["status"])
+		return render(request, "payu/error.html", {
+			"message": "Nie udało się połączyć z systemem płatności PayU. Spróbuj ponownie za kilka minut.",
+			"zgloszenie": zgl,
+		}, status=502)
 
-	)
-
-	platnosc.payu_order_id = result["orderId"]
+	platnosc.payu_order_id = order_id
+	platnosc.redirect_uri = redirect_uri
 	platnosc.status = PlatnoscPayU.STATUS_PENDING
-	platnosc.save()
+	platnosc.save(update_fields=["payu_order_id", "redirect_uri", "status"])
 
-	return redirect(result["redirectUri"])
+	return redirect(redirect_uri)
 
 
 def payu_continue(request, token, platnosc_id):
@@ -109,7 +150,8 @@ def payu_continue(request, token, platnosc_id):
 
 	if not platnosc.payu_order_id:
 		return render(request, "payu/error.html", {
-			"message": "Brak powiązania z PayU."
+			"message": "Brak powiązania z PayU.",
+			"zgloszenie": zgloszenie,
 		})
 
 	try:

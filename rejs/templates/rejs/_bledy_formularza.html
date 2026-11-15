@@ -1,0 +1,17 @@
+{% if form.errors %}
+{# Jedyny role="alert" na stronie; fokus ustawia static/js/formularz.js (W16). #}
+<div id="error-summary" role="alert" aria-labelledby="error-summary-heading" class="error-summary" tabindex="-1">
+    <h2 id="error-summary-heading">Formularz zawiera błędy ({{ form.errors|length }})</h2>
+    <p>Popraw poniższe pola i wyślij formularz ponownie:</p>
+    <ul>
+        {% for error in form.non_field_errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+        {% for field in form %}
+            {% for error in field.errors %}
+            <li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>
+            {% endfor %}
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}

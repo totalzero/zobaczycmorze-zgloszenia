@@ -1,6 +1,9 @@
 from django.utils.timezone import localtime
 from rejs.models import Zgloszenie, Wachta, Wplata, Dane_Dodatkowe
 
+PLEC_CREW_LIST = {"kobieta": "F", "mezczyzna": "M", "inna": "X"}
+TYP_DOKUMENTU_CREW_LIST = {"paszport": "Passport", "dowod-osobisty": "ID card"}
+
 
 class RaportRejsuBuilder:
 	def __init__(self, rejs, user):
@@ -18,26 +21,30 @@ class RaportRejsuBuilder:
 		for z in (
 			Zgloszenie.objects
 			.filter(rejs=self.rejs)
-			.select_related("wachta")
+			.select_related("wachta", "rejs")
+			.order_by("nazwisko", "imie")
 		):
 			rows.append({
 				"imie": z.imie,
 				"nazwisko": z.nazwisko,
-				"wzrok": z.wzrok,
-				"obecnosc na zobaczyc morze": getattr(z, "obecnosc", ""),
+				"wzrok": z.get_wzrok_display(),
+				"udział w poprzednich rejsach": z.get_obecnosc_display(),
 				"email": z.email,
 				"telefon": z.telefon,
 				"data urodzenia": z.data_urodzenia,
-				"wiek": "",  # liczony w Excelu
+				# wiek w dniu rozpoczęcia rejsu, nie w dniu otwarcia pliku (W19)
+				"wiek w dniu rejsu": z.wiek_na_rejsie,
+				"płeć": z.get_plec_display(),
 				"adres": z.adres,
 				"kod pocztowy": z.kod_pocztowy,
 				"miejscowość": z.miejscowosc,
-				"status": z.status,
-				"rola": z.rola,
+				"status": z.get_status_display(),
+				"rola": z.get_rola_display(),
 				"wachta": z.wachta.nazwa if z.wachta else "",
-				"suma_wplat": z.suma_wplat,
-				"do_zaplaty": z.do_zaplaty,
-				"uwagi": getattr(z, "uwagi", ""),
+				"rozmiar koszulki": z.get_rozmiar_koszulki_display(),
+				"suma wpłat": z.suma_wplat,
+				"do zapłaty": z.do_zaplaty,
+				"uwagi": z.uwagi or "",
 			})
 
 		return rows
@@ -57,7 +64,7 @@ class RaportRejsuBuilder:
 				members.append({
 					"imie": z.imie,
 					"nazwisko": z.nazwisko,
-					"rola": z.rola,
+					"rola": z.get_rola_display(),
 				})
 
 			data.append({
@@ -134,17 +141,17 @@ class RaportRejsuBuilder:
 			row = {
 				"family_name": z.nazwisko,
 				"given_names": z.imie,
-				"age": z.wiek,
+				"age": z.wiek_w_dniu(self.rejs.od),
 				"date_of_birth": z.data_urodzenia,
-				"rank": z.rola,
-				"sex": z.plec,
+				"rank": z.get_rola_display(),
+				"sex": PLEC_CREW_LIST.get(z.plec, ""),
 			}
 			if pelne:
 				d = getattr(z, "dane_dodatkowe", None)
 				row.update({
 					"place_of_birth": d.pos4 if d else "",
 					"nationality": d.pos5 if d else "",
-					"document_type": d.poz2 if d else "",
+					"document_type": TYP_DOKUMENTU_CREW_LIST.get(d.poz2, d.poz2) if d else "",
 					"document_number": d.poz3 if d else "",
 					"document_expiry": d.pos6 if d else "",
 				})

@@ -1,0 +1,23 @@
+name: testy
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pip-audit
+      # klucze dla testów generuje settings.py (manage.py test), nie z repozytorium
+      - run: python manage.py test
+      - run: |
+          export DEBUG=True
+          export DJANGO_FIELD_ENCRYPTION_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - run: pip-audit -r requirements.txt

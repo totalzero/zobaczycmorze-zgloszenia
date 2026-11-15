@@ -1,0 +1,9 @@
+{% extends "rejs/base.html" %}
+
+{% block title %}Błędne żądanie - Zobaczyć Morze{% endblock %}
+
+{% block content %}
+<h1>Błędne żądanie</h1>
+<p>Nie udało się obsłużyć żądania. Wróć do poprzedniej strony i spróbuj ponownie.</p>
+<p><a class="button" href="{% url 'index' %}">Przejdź do listy rejsów</a></p>
+{% endblock %}

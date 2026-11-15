@@ -240,3 +240,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# wynik starego collectstatic (STATIC_ROOT to /static/)
+/staticfiles/

@@ -1,20 +1,17 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-	<meta charset="utf-8">
-	<title>Błąd płatności</title>
-</head>
-<body>
+{% extends "rejs/base.html" %}
 
-	<h1>Błąd płatności</h1>
+{% block title %}Błąd płatności - Zobaczyć Morze{% endblock %}
 
-	<p>
-		{{ message|default:"Wystąpił nieoczekiwany błąd podczas przetwarzania płatności." }}
-	</p>
+{% block content %}
+<h1>Błąd płatności</h1>
 
-	<p>
-		<a href="/">Powrót na stronę główną</a>
-	</p>
+<p>{{ message|default:"Wystąpił nieoczekiwany błąd podczas przetwarzania płatności." }}</p>
 
-</body>
-</html>
+<p>
+    {% if zgloszenie %}
+    <a class="button" href="{{ zgloszenie.get_absolute_url }}">Powrót do zgłoszenia</a>
+    {% else %}
+    <a class="button" href="{% url 'index' %}">Powrót na stronę główną</a>
+    {% endif %}
+</p>
+{% endblock %}

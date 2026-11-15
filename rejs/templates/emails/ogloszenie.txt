@@ -1,7 +1,13 @@
-Dzień dobry {{ zgl.imie }}
-do rejsu: {{ zgl.rejs.nazwa }} zostało dodane nowe ogłoszenie
+{% autoescape off %}
+Dzień dobry {{ zgl.imie }},
+do rejsu {{ zgl.rejs.nazwa }} zostało dodane nowe ogłoszenie.
 
 {{ ogloszenie.tytul }}
+
 {{ ogloszenie.text }}
 
+Wszystkie ogłoszenia znajdziesz na stronie zgłoszenia:
+{{ link }}
+
 {% include "emails/_footer.txt" %}
+{% endautoescape %}

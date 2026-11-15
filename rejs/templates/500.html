@@ -1,0 +1,19 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Błąd serwera - Zobaczyć Morze</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body>
+    {# Szablon 500 nie dziedziczy po base.html: renderuje się bez kontekstu żądania. #}
+    <main id="main-content" class="site-main">
+        <h1>Wystąpił błąd serwera</h1>
+        <p>Przepraszamy, coś poszło nie tak po naszej stronie. Błąd został zapisany. Spróbuj ponownie za kilka minut.</p>
+        <p>Jeśli wysyłałeś lub wysyłałaś formularz, zanim spróbujesz ponownie, sprawdź skrzynkę mailową: zgłoszenie mogło zostać zapisane. Kontakt: <a href="mailto:fundacja@zobaczycmorze.pl">fundacja@zobaczycmorze.pl</a>.</p>
+        <p><a href="/">Przejdź do strony głównej</a></p>
+    </main>
+</body>
+</html>
