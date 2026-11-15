@@ -58,6 +58,11 @@ DEBUG = os.environ.get("DEBUG", "True").lower() in ("true", "1", "yes")
 _allowed_hosts_str = os.environ.get("ALLOWED_HOSTS", "")
 ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts_str.split(",") if h.strip()]
 
+# Zaufane źródła dla CSRF (z .env, oddzielone przecinkami, ze schematem i portem)
+# Przykład: CSRF_TRUSTED_ORIGINS=http://kacper180.mikrus.xyz:30180
+_csrf_origins_str = os.environ.get("CSRF_TRUSTED_ORIGINS", "")
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins_str.split(",") if o.strip()]
+
 # URL strony (używany w linkach w emailach)
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
 
