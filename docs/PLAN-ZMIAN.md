@@ -6,7 +6,8 @@ Etap: planowanie z autorem. Najpierw pełny przegląd kodu, potem omówienie ka�
 ## Ustalenia
 - Serwer kacper180 (port 30180) jest testowy, dane w starej bazie są testowe (pisane przez autora). Wyciek klucza z historii repo nie dotyczył prawdziwych danych; produkcja i tak dostaje nowe klucze.
 - Archiwizacja dotyczy produkcji: funkcja archiwizacji rejsów razem z uczestnikami. Rejs po dacie końca automatycznie przechodzi do archiwum. Podgląd archiwum: administrator, kapitan i konta upoważnione. Roli kapitana jeszcze nie ma.
-- Dostęp do serwera produkcyjnego: klucz SSH z kacper180 dopisany na produkcji (autor zbiera dane serwera). Hasła nie przez czat.
+- Dostęp do serwera produkcyjnego: klucz SSH z kacper180 dopisany na produkcji. Hasła nie przez czat.
+- 16.11.2026: autor ma serwer produkcyjny, ale jeszcze nie ma do niego danych dostępowych.
 
 ## Zrobione (lokalne commity, bez pusha)
 - Audyt i poprawki: docs/AUDYT.md (stan każdego znaleziska), testy: 178 przechodzi.
@@ -35,3 +36,25 @@ Rzeczy ważne dla planu, których nie było w audycie albo które zmieniają si�
 - Ogłoszenie wysyła maile do całego rejsu w jednym żądaniu panelu; przy wolnym SMTP zapis ogłoszenia może trwać długo (W9 częściowo).
 - Wyszukiwarka zgłoszeń w panelu szuka tylko po imieniu i nazwisku, nie po mailu ani telefonie.
 - Strona uczestnika działa bez końca także po rejsie (D12 częściowo); przy archiwizacji można ją ograniczyć.
+
+## Do zrobienia (stan 16.11.2026, wieczór; temat odłożony na rzecz innego)
+Pytania do autora, od których zależy dalsza praca:
+1. Pełna lista nowych funkcji i zmian (zapowiedziana, jeszcze nie podana). Potem ułożyć kolejność pod termin 20–22.11.
+2. Archiwum: kapitan widzi tylko swoje rejsy czy całe archiwum; jak długo dane uczestników są widoczne w archiwum przed anonimizacją (zmienić RETENCJA_ZGLOSZEN_DNI albo wyłączyć anonimizację dla archiwum).
+3. Dane dostępowe do serwera produkcyjnego i domena: potem HTTPS, PostgreSQL czy SQLite, SMTP, klucze PayU (sandbox, potem produkcja).
+4. Repo: zgoda na push lokalnych commitów; czy repo prywatne lub przepisanie historii (K2).
+5. Treść klauzuli RODO i polityki prywatności od fundacji.
+
+Propozycje do omówienia (z przeglądu kodu):
+- Archiwizacja: rejs po dacie końca znika z bieżącej listy w panelu i trafia do osobnej sekcji „Archiwum rejsów” (tylko podgląd), razem ze zgłoszeniami, wpłatami i wachtami.
+- Rola kapitana: grupa „Kapitan” i pole kapitana przy rejsie, panel filtruje do jego rejsów.
+- Gotowe grupy uprawnień zakładane komendą (koordynator, księgowość, kapitan, podgląd archiwum).
+- Dane fundacji z szablonów maili (konto, adres, telefon, termin zaliczki) do ustawień albo do pól rejsu.
+- Data przelewu przy wpłacie ręcznej (pole edytowalne, domyślnie dziś).
+- Statusy rezygnacja i lista rezerwowa; limit miejsc i termin zapisów (W15).
+- Wyszukiwanie zgłoszeń po mailu i telefonie.
+- Ograniczenie strony uczestnika po rejsie (D12).
+- Wysyłka ogłoszeń w tle albo partiami (W9).
+- Orzeczenie o niepełnosprawności: czy system ma je zbierać (upload danych szczególnej kategorii) czy zostaje poza systemem.
+
+Wdrożenie produkcyjne (po otrzymaniu dostępu): klucz SSH z kacper180, nowe SECRET_KEY i klucz pól, próba generalna na instancji testowej, kopia bazy, cron anonimizacji i kopii, test PayU w sandboxie, test z VoiceOverem.
