@@ -58,3 +58,21 @@ Propozycje do omówienia (z przeglądu kodu):
 - Orzeczenie o niepełnosprawności: czy system ma je zbierać (upload danych szczególnej kategorii) czy zostaje poza systemem.
 
 Wdrożenie produkcyjne (po otrzymaniu dostępu): klucz SSH z kacper180, nowe SECRET_KEY i klucz pól, próba generalna na instancji testowej, kopia bazy, cron anonimizacji i kopii, test PayU w sandboxie, test z VoiceOverem.
+
+## Lista zmian od autora (20.11.2026) i propozycje
+Kod dopiero po zatwierdzeniu planu. Produkcja: MySQL, inna konfiguracja niż test; autor zorganizuje dostęp SSH.
+
+1. Konfiguracja w panelu zamiast .env. Do panelu (jeden rekord „Ustawienia”, edytuje tylko rola Administrator, każda zmiana w dzienniku): klucze PayU i środowisko sandbox/produkcja, SMTP, adres nadawcy, Reply-To, adresy powiadomień i raportów błędów, SITE_URL, polityka prywatności, okresy retencji, dane fundacji z szablonów (konto, adres, telefon, termin zaliczki). Sekrety w panelu tylko do wpisania, nigdy do odczytu (widać „ustawiony, zmieniony dnia…”), w bazie zaszyfrowane. Przyciski „wyślij mail testowy” i „sprawdź połączenie z PayU”. W .env zostaje tylko to, czego nie da się trzymać w bazie: SECRET_KEY, dane bazy MySQL, ALLOWED_HOSTS i CSRF, DEBUG/HTTPS, klucz do szyfrowania sekretów ustawień. Wartości z .env, jeśli są, działają jako zapas przy pierwszym uruchomieniu.
+2. Szyfrowanie danych wrażliwych, wersja bezpieczniejsza. Dziś: Fernet, klucz w .env na tym samym serwerze co baza, więc włamanie na serwer = wszystkie PESEL-e. Propozycja: szyfrowanie kluczem publicznym (X25519 + AES-GCM z biblioteki cryptography). Serwer ma tylko klucz publiczny: szyfruje przy zapisie, sam odszyfrować nie umie. Klucz prywatny w bazie zaszyfrowany osobno hasłem do danych wrażliwych każdej upoważnionej osoby (scrypt/Argon2), plus kopia awaryjna na papierze w sejfie fundacji. Odszyfrowanie (Crew List, podgląd PESEL) wymaga wpisania tego hasła, klucz żyje w pamięci tylko na czas jednego żądania albo krótkiej sesji. Dodatkowo: wiązanie szyfrogramu z rekordem i polem (AAD), dziennik każdego odczytu i eksportu danych wrażliwych, szyfrowane kopie bazy, migracja istniejących danych komendą. Koszt: utrata wszystkich haseł i kopii awaryjnej = utrata danych; nowa osoba dostaje dostęp od kogoś już upoważnionego.
+3. Role kont w panelu (grupy zakładane migracją): Administrator (wszystko, ustawienia, konta), Koordynator (rejsy, zgłoszenia, statusy, wachty, ogłoszenia), Księgowy (wpłaty, PayU, raporty finansowe, bez danych wrażliwych), Kapitan (swoje rejsy, lista załogi, wachty, tylko podgląd; dane wrażliwe do ustalenia), Podgląd archiwum. Role załogantów: dziś załogant, oficer wachty, starszy oficer; autor sprawdza, czego brakuje.
+4. MySQL na produkcji: sterownik mysqlclient, utf8mb4, testy na MySQL (porównania tekstu bez wielkości liter, strefy czasu), migracja danych jeśli produkcja ma coś w bazie.
+
+Propozycje dodatkowe (do wyboru przez autora):
+- Logowanie dwuskładnikowe (TOTP) do panelu, obowiązkowe dla ról z dostępem do danych wrażliwych.
+- Dziennik zmian widoczny w panelu: kto zmienił status, wpłatę, ustawienia, kto pobrał dane wrażliwe.
+- Szablony maili edytowalne w panelu.
+- Automatyczne przypomnienia mailem o zaliczce i dopłacie przed terminem.
+- Limit miejsc, termin zapisów, lista rezerwowa, rezygnacja uczestnika z jego linku (W15).
+- Archiwizacja rejsów (ustalona wcześniej) i ograniczenie strony uczestnika po rejsie.
+- Data przelewu przy wpłacie ręcznej, wyszukiwanie zgłoszeń po mailu i telefonie, wysyłka ogłoszeń w tle.
+- Automatyczne szyfrowane kopie bazy i powiadomienie o błędach.
