@@ -76,3 +76,10 @@ Propozycje dodatkowe (do wyboru przez autora):
 - Archiwizacja rejsów (ustalona wcześniej) i ograniczenie strony uczestnika po rejsie.
 - Data przelewu przy wpłacie ręcznej, wyszukiwanie zgłoszeń po mailu i telefonie, wysyłka ogłoszeń w tle.
 - Automatyczne szyfrowane kopie bazy i powiadomienie o błędach.
+
+### Ustalenia z rozmowy 20.11.2026 (zmiany robione jednym rzutem po pełnym omówieniu)
+- Szablony maili muszą być edytowalne w panelu (obowiązkowo).
+- Kapitan widzi dane wrażliwe swojej załogi; ma pamiętać jedno hasło (do panelu). Propozycja: klucz rejsu odblokowywany hasłem logowania, w sesji tylko szyfrogram, klucz do niego w ciasteczku (szczegóły w odpowiedzi z 20.11).
+- Księgowy: tylko wpłaty, bez danych wrażliwych; raporty rozdzielone wg roli (finansowy bez danych wrażliwych).
+- Crew List zgodna z IMO FAL Form 5 (18 pól): brakuje nagłówka statku (nazwa, IMO, sygnał, bandera, numer rejsu, port, data, ostatni port, przyjazd/wyjazd), państwa wydania dokumentu, podpisu kapitana, numeracji stron; kolumna „Age” spoza wzoru do usunięcia. Autor szuka starego szablonu.
+- 2FA: obawa, że kapitan nie ogarnie aplikacji. Do omówienia lżejsze warianty (kod mailem raz na urządzenie na 30 dni, obowiązkowe tylko dla administratora).
