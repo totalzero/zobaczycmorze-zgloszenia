@@ -92,3 +92,15 @@ Propozycje dodatkowe (do wyboru przez autora):
 - Stanowiska załogi jako lista edytowalna w panelu (nazwa polska + angielska do Crew List): kapitan, starszy oficer (chief officer), II oficer, oficer wachtowy, bosman, mechanik, kuk, lekarz/ratownik, załogant (trainee) i inne.
 - Produkcja: cyber_Folks, hosting współdzielony (DirectAdmin, moduł „Aplikacje Python”, LiteSpeed/Passenger, MySQL, brak PostgreSQL, brak systemd i nginx, cron z panelu do 60 min, limit maili 1000–5000/dzień). Skutki: sterownik MySQL bez kompilacji (PyMySQL) lub sprawdzić mysqlclient, pliki statyczne przez WhiteNoise, wysyłka maili przez kolejkę obsługiwaną cronem (przy okazji historia korespondencji), restart przez tmp/restart.txt lub panel.
 - Klucz SSH do produkcji: /root/.ssh/zobaczycmorze_prod na kacper180 (wygenerowany 20.11). Preferowane: autor wkleja klucz publiczny w panelu cyber_Folks; hasło tylko awaryjnie, potem zmiana.
+
+## Stan na 20.11.2026 wieczór i następny krok (punkt powrotu)
+Plan zmian jest prawie zamknięty; wszystkie decyzje autora są w sekcjach od „Lista zmian od autora (20.11.2026)” w dół. Kod nie był ruszany od commita 21ac90a (tylko dokumentacja). Zmiany robimy jednym rzutem po ostatecznym zatwierdzeniu.
+
+Czeka na autora:
+- Dostęp do produkcji: autor NIE ma panelu cyber_Folks, tylko ograniczone SSH; kontaktuje się z administratorem serwera; poda hasło SSH w czacie. Wtedy: hasło do pliku /root/.config/zobaczycmorze/prod-ssh (chmod 600, poza repo), logowanie (sshpass lub expect), próba dopisania klucza /root/.ssh/zobaczycmorze_prod.pub do ~/.ssh/authorized_keys; jeśli klucz działa, poprosić autora o zmianę hasła. Na serwerze sprawdzić: wersję Pythona, sposób uruchamiania aplikacji (Passenger/.htaccess), MySQL (wersja, dane dostępowe, czy jest już baza i dane), cron, możliwość instalacji mysqlclient, katalogi, co już stoi i jaka domena.
+- Stary szablon Crew List (jeśli się znajdzie); inaczej wzór IMO FAL Form 5.
+- Czy uczestnicy na Crew List jako załoga (trainee) czy pasażerowie (FAL Form 6) — pytanie do kapitana.
+
+Potem: jedna uporządkowana lista wszystkich zmian z kolejnością i oceną czasu do zatwierdzenia, następnie implementacja, testy (także na MySQL), próba generalna na kacper180, wdrożenie na produkcję z kopią bazy. Autor upoważnił do zmian na produkcji w jego imieniu; o rzeczach nieodwracalnych (migracje danych, usuwanie, zmiana kluczy) pytać przed wykonaniem.
+
+„Główny administrator” = autor, jedyny poza kapitanem z dostępem do danych wrażliwych.
