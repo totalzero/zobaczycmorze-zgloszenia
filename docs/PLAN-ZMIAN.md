@@ -83,3 +83,7 @@ Propozycje dodatkowe (do wyboru przez autora):
 - Księgowy: tylko wpłaty, bez danych wrażliwych; raporty rozdzielone wg roli (finansowy bez danych wrażliwych).
 - Crew List zgodna z IMO FAL Form 5 (18 pól): brakuje nagłówka statku (nazwa, IMO, sygnał, bandera, numer rejsu, port, data, ostatni port, przyjazd/wyjazd), państwa wydania dokumentu, podpisu kapitana, numeracji stron; kolumna „Age” spoza wzoru do usunięcia. Autor szuka starego szablonu.
 - 2FA: obawa, że kapitan nie ogarnie aplikacji. Do omówienia lżejsze warianty (kod mailem raz na urządzenie na 30 dni, obowiązkowe tylko dla administratora).
+- Dane wrażliwe: tylko kapitan (swoje rejsy) i główny administrator (autor, dostęp awaryjny do wszystkich rejsów). Koordynator i księgowy bez dostępu.
+- Nagłówek Crew List (statek, bandera, IMO, sygnał, numer podróży, porty) wypełniany w panelu; kapitan może go uzupełniać przy swoim rejsie.
+- Ponaglenia do zapłaty mailem z panelu (szablon edytowalny).
+- Lista zgłoszeń: wyraźny stan płatności tekstem (brak wpłat / zaliczka / całość / nadpłata), filtr i sortowanie.
