@@ -87,3 +87,8 @@ Propozycje dodatkowe (do wyboru przez autora):
 - Nagłówek Crew List (statek, bandera, IMO, sygnał, numer podróży, porty) wypełniany w panelu; kapitan może go uzupełniać przy swoim rejsie.
 - Ponaglenia do zapłaty mailem z panelu (szablon edytowalny).
 - Lista zgłoszeń: wyraźny stan płatności tekstem (brak wpłat / zaliczka / całość / nadpłata), filtr i sortowanie.
+- Zatwierdzone propozycje 1–7: kontrola ważności dokumentów i kompletności danych do Crew List, kontakt alarmowy, historia korespondencji, mail do wybranych osób, podsumowanie rejsu, limit miejsc + lista rezerwowa + rezygnacja, historia uczestnika.
+- 2FA aplikacją (TOTP) tylko dla głównego administratora; kapitan bez 2FA.
+- Stanowiska załogi jako lista edytowalna w panelu (nazwa polska + angielska do Crew List): kapitan, starszy oficer (chief officer), II oficer, oficer wachtowy, bosman, mechanik, kuk, lekarz/ratownik, załogant (trainee) i inne.
+- Produkcja: cyber_Folks, hosting współdzielony (DirectAdmin, moduł „Aplikacje Python”, LiteSpeed/Passenger, MySQL, brak PostgreSQL, brak systemd i nginx, cron z panelu do 60 min, limit maili 1000–5000/dzień). Skutki: sterownik MySQL bez kompilacji (PyMySQL) lub sprawdzić mysqlclient, pliki statyczne przez WhiteNoise, wysyłka maili przez kolejkę obsługiwaną cronem (przy okazji historia korespondencji), restart przez tmp/restart.txt lub panel.
+- Klucz SSH do produkcji: /root/.ssh/zobaczycmorze_prod na kacper180 (wygenerowany 20.11). Preferowane: autor wkleja klucz publiczny w panelu cyber_Folks; hasło tylko awaryjnie, potem zmiana.
