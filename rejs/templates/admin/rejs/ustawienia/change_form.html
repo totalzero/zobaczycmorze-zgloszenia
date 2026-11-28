@@ -1,0 +1,18 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools %}
+{{ block.super }}
+<section aria-labelledby="sprawdzenie-tytul" style="margin: 1em 0; padding: 1em; border: 1px solid #ccc;">
+  <h2 id="sprawdzenie-tytul">Sprawdzenie poczty i PayU</h2>
+  <p>Przyciski sprawdzają zapisane ustawienia. Po zmianie najpierw zapisz formularz.</p>
+  <form method="post" action="{% url 'admin:rejs_ustawienia_test_mail' %}" style="margin-bottom: 1em;">
+    {% csrf_token %}
+    <label for="adres-testowy">Adres do maila testowego</label>
+    <input type="email" id="adres-testowy" name="adres" value="{{ request.user.email }}" required>
+    <button type="submit">Wyślij mail testowy</button>
+  </form>
+  <form method="post" action="{% url 'admin:rejs_ustawienia_test_payu' %}">
+    {% csrf_token %}
+    <button type="submit">Sprawdź połączenie z PayU</button>
+  </form>
+</section>
+{% endblock %}

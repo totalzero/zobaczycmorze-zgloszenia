@@ -15,6 +15,7 @@ from rejs.payu import PayUClient
 from .models import PlatnoscPayU, Zgloszenie
 from .payu_verify import BrakKluczaPayU, verify_payu_signature
 from .platnosci import NiezgodnaKwota, zastosuj_status
+from .konfiguracja import site_url
 from .utils import adres_ip_klienta
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,7 @@ def zaplac(request, token, typ):
 		return redirect(istniejaca.redirect_uri)
 
 	platnosc = PlatnoscPayU.objects.create(zgloszenie=zgl, kwota=kwota, typ=typ)
-	baza = settings.SITE_URL.rstrip("/")
+	baza = site_url()
 	try:
 		result = PayUClient().create_order(
 			kwota=kwota,

@@ -23,7 +23,7 @@ class MailNiewyslanyStronaTests(TestCase):
 		self.rejs = utworz_rejs(nazwa="Rejs Bałtycki")
 
 	def zglos(self):
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			return self.client.post(
 				reverse("zgloszenie_utworz", kwargs={"rejs_id": self.rejs.id}),
 				dane_formularza(), follow=True,
@@ -115,7 +115,7 @@ class MailNiewyslanyAdminTests(TestCase):
 		self.admin = User.objects.create_superuser("admin", "a@example.com", "haslo-admina-123")
 		self.client.force_login(self.admin)
 		self.rejs = utworz_rejs()
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			self.zgl = utworz_zgloszenie(self.rejs)
 		self.lista = reverse("admin:rejs_zgloszenie_changelist")
 
@@ -141,7 +141,7 @@ class MailNiewyslanyAdminTests(TestCase):
 		self.assertNotContains(self.client.get(self.zgl.get_absolute_url()), KOMUNIKAT)
 
 	def test_akcja_ponownej_wysylki_blad(self):
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			response = self.client.post(self.lista, {
 				"action": "wyslij_ponownie_potwierdzenie",
 				"_selected_action": [self.zgl.pk],
@@ -158,7 +158,7 @@ class MailNiewyslanyOnCommitTests(TransactionTestCase):
 
 	def test_on_commit_wynik_znany_przy_renderowaniu(self):
 		rejs = utworz_rejs()
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			response = self.client.post(
 				reverse("zgloszenie_utworz", kwargs={"rejs_id": rejs.id}), dane_formularza(),
 			)
@@ -174,7 +174,7 @@ class MailNiewyslanyOnCommitTests(TransactionTestCase):
 		z bazy i tak trafia na stronę zgłoszenia przy następnym żądaniu."""
 		from django.db import transaction
 		rejs = utworz_rejs()
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			with transaction.atomic():
 				response = self.client.post(
 					reverse("zgloszenie_utworz", kwargs={"rejs_id": rejs.id}), dane_formularza(),

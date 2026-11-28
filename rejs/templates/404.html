@@ -5,6 +5,6 @@
 {% block content %}
 <h1>Nie znaleziono strony</h1>
 <p>Strona o tym adresie nie istnieje albo link jest nieaktualny.</p>
-<p>Jeśli otwierasz link do swojego zgłoszenia z maila, sprawdź, czy został skopiowany w całości. W razie problemów napisz do fundacji: <a href="mailto:fundacja@zobaczycmorze.pl">fundacja@zobaczycmorze.pl</a>.</p>
+<p>Jeśli otwierasz link do swojego zgłoszenia z maila, sprawdź, czy został skopiowany w całości. W razie problemów napisz do fundacji: <a href="mailto:{{ fundacja.email_fundacji }}">{{ fundacja.email_fundacji }}</a>.</p>
 <p><a class="button" href="{% url 'index' %}">Przejdź do listy rejsów</a></p>
 {% endblock %}

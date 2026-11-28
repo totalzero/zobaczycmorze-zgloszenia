@@ -22,11 +22,11 @@
     <p><button type="button" class="button button-primary" id="kopiuj-link" data-link="{{ mail_niewyslany.link }}" hidden>Kopiuj link</button></p>
     <p id="kopiuj-link-status" class="kopiuj-link-status" role="status" aria-live="polite"></p>
     <p>Możesz też dodać tę stronę do zakładek: na komputerze skrótem Ctrl+D (na Macu Cmd+D), a w Safari na iPhonie przyciskiem Udostępnij, a potem „Dodaj zakładkę”.</p>
-    <p>Spróbujemy wysłać mail ponownie. W razie pytań napisz do nas: <a href="mailto:fundacja@zobaczycmorze.pl">fundacja@zobaczycmorze.pl</a>.</p>
+    <p>Spróbujemy wysłać mail ponownie. W razie pytań napisz do nas: <a href="mailto:{{ fundacja.email_fundacji }}">{{ fundacja.email_fundacji }}</a>.</p>
 
     <h3>Treść potwierdzenia, którą wysłalibyśmy mailem</h3>
     <div class="tresc-potwierdzenia">
-        {% include "emails/_zgloszenie_utworzone_tresc.html" with zgl=mail_niewyslany.zgl rejs=mail_niewyslany.rejs link=mail_niewyslany.link %}
+        {{ mail_niewyslany.tresc_html }}
     </div>
 </section>
 {% endif %}

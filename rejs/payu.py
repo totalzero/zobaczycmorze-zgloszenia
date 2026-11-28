@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 import requests
-from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 PAYU_URLS = {
@@ -12,13 +11,16 @@ PAYU_URLS = {
 
 class PayUClient:
 	def __init__(self):
-		env = settings.PAYU["ENV"]
+		from .konfiguracja import payu
+
+		konf = payu()
+		env = konf["ENV"]
 		if env not in PAYU_URLS:
-			raise ImproperlyConfigured(f"PAYU_ENV musi być 'sandbox' albo 'production', jest {env!r}")
+			raise ImproperlyConfigured(f"Środowisko PayU musi być 'sandbox' albo 'production', jest {env!r}")
 		self.base_url = PAYU_URLS[env]
-		self.client_id = settings.PAYU["CLIENT_ID"]
-		self.client_secret = settings.PAYU["CLIENT_SECRET"]
-		self.pos_id = settings.PAYU["POS_ID"]
+		self.client_id = konf["CLIENT_ID"]
+		self.client_secret = konf["CLIENT_SECRET"]
+		self.pos_id = konf["POS_ID"]
 
 	def get_token(self):
 		r = requests.post(

@@ -1,67 +1,32 @@
 """Maile wysyłane po zmianach w zgłoszeniach, wpłatach i ogłoszeniach.
 
-Maile idą po zatwierdzeniu transakcji (transaction.on_commit), więc błąd
-poczty nie cofa zapisu w panelu, a mail nie wychodzi, jeśli zapis się cofnął
-(W2). Błędy wysyłki są tylko logowane (rejs.mailers).
+Mail jest zapisywany w tabeli Mail w tej samej transakcji co zmiana, a
+wysyłany po jej zatwierdzeniu (rejs.poczta), więc błąd poczty nie cofa zapisu
+w panelu, a mail nie wychodzi, jeśli zapis się cofnął (W2).
 """
-from django.conf import settings
-from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
-from django.urls import reverse
-from django.utils import timezone
 
-from .mailers import send_simple_mail
-from .models import Ogloszenie, Wplata, Zgloszenie
+from . import poczta
+from .models import Ogloszenie, SzablonMaila, Wplata, Zgloszenie
+from .poczta import link_zgloszenia, po_zapisie  # noqa: F401  (używane w testach i widokach)
 
-
-def link_zgloszenia(zgl):
-	return settings.SITE_URL.rstrip("/") + reverse(
-		"zgloszenie_details", kwargs={"token": zgl.token}
-	)
-
-
-def po_zapisie(funkcja):
-	"""Uruchamia funkcję po commit (w testach na TestCase od razu)."""
-	if getattr(settings, "MAILE_BEZ_ON_COMMIT", False):
-		# tylko w testach opartych na TestCase (cały test w jednej transakcji)
-		funkcja()
-	else:
-		transaction.on_commit(funkcja)
-
-
-def wyslij_po_zapisie(subject, to, template, context):
-	"""Wysyła mail po commit; błąd jest tylko logowany (rejs.mailers)."""
-	po_zapisie(lambda: send_simple_mail(subject, to, template, context))
-
-
-SZABLON_POTWIERDZENIA = "emails/zgloszenie_utworzone"
+SZABLON_POTWIERDZENIA = SzablonMaila.ZGLOSZENIE_UTWORZONE
 
 
 def kontekst_potwierdzenia(zgl):
-	"""Kontekst maila z potwierdzeniem; ten sam trafia na stronę zgłoszenia,
-	gdy mail nie wyszedł, żeby treść się nie rozjechała."""
-	return {"zgl": zgl, "rejs": zgl.rejs, "link": link_zgloszenia(zgl)}
+	"""Treść maila z potwierdzeniem do pokazania na stronie zgłoszenia, gdy
+	mail nie wyszedł (ta sama co w mailu, żeby się nie rozjechała)."""
+	temat, tekst = poczta.przygotuj(SZABLON_POTWIERDZENIA, poczta.zmienne_zgloszenia(zgl))
+	return {"zgl": zgl, "rejs": zgl.rejs, "link": link_zgloszenia(zgl), "temat": temat, "tresc_html": poczta.tekst_na_html(tekst)}
 
 
 def wyslij_potwierdzenie_zgloszenia(zgl):
-	"""Wysyła mail z potwierdzeniem i zapisuje wynik w zgłoszeniu.
-
-	Wynik trafia do bazy (update, bez sygnałów), więc strona zgłoszenia zna go
-	niezależnie od tego, kiedy wykona się on_commit. Zwraca True przy sukcesie.
-	"""
-	ok = send_simple_mail(
-		f"Potwierdzenie zgłoszenia na rejs: {zgl.rejs.nazwa}",
-		zgl.email,
-		SZABLON_POTWIERDZENIA,
-		kontekst_potwierdzenia(zgl),
-	)
-	teraz = timezone.now()
-	Zgloszenie.objects.filter(pk=zgl.pk).update(
-		mail_potwierdzenia_wyslany=ok, mail_potwierdzenia_proba=teraz
-	)
-	zgl.mail_potwierdzenia_wyslany = ok
-	zgl.mail_potwierdzenia_proba = teraz
+	"""Zapisuje i od razu wysyła mail z potwierdzeniem; wynik trafia do
+	zgłoszenia (rejs.poczta.wyslij_mail). Zwraca True przy sukcesie."""
+	mail = poczta.wyslij_do_zgloszenia(SZABLON_POTWIERDZENIA, zgl, natychmiast=False)
+	ok = poczta.wyslij_mail(mail)
+	zgl.refresh_from_db(fields=["mail_potwierdzenia_wyslany", "mail_potwierdzenia_proba"])
 	return ok
 
 
@@ -76,60 +41,54 @@ def zgloszenie_pre_save(sender, instance, **kwargs):
 			instance._old_wachta_id = old["wachta_id"]
 
 
+MAILE_STATUSU = {
+	Zgloszenie.STATUS_ZAKWALIFIKOWANY: SzablonMaila.ZAKWALIFIKOWANY,
+	Zgloszenie.STATUS_ODRZUCONE: SzablonMaila.ODRZUCONY,
+}
+
+
 @receiver(post_save, sender=Zgloszenie)
-def zgloszenie_post_save(sender, instance, created, **kwargs):
-	link = link_zgloszenia(instance)
+def zgloszenie_post_save(sender, instance, created, raw=False, **kwargs):
+	if raw:
+		return
 	if created:
-		po_zapisie(lambda: wyslij_potwierdzenie_zgloszenia(instance))
+		mail = poczta.wyslij_do_zgloszenia(SZABLON_POTWIERDZENIA, instance, natychmiast=False)
+		po_zapisie(lambda: poczta.wyslij_mail(mail))
 		return
 
 	old_status = getattr(instance, "_old_status", None)
 	if old_status is not None and old_status != instance.status:
-		context = {
-			"zgl": instance,
-			"old_status": old_status,
-			"new_status": instance.status,
-			"link": link,
-		}
-		if instance.status == Zgloszenie.STATUS_ZAKWALIFIKOWANY:
-			subject = f"Potwierdzamy zakwalifikowanie na rejs {instance.rejs.nazwa}"
-			wyslij_po_zapisie(subject, instance.email, "emails/zgloszenie_potwierdzone", context)
-		elif instance.status == Zgloszenie.STATUS_ODRZUCONE:
-			subject = f"Odrzucone zgłoszenie na rejs {instance.rejs.nazwa}"
-			wyslij_po_zapisie(subject, instance.email, "emails/zgloszenie_o", context)
+		kod = MAILE_STATUSU.get(instance.status)
+		if kod:
+			poczta.wyslij_do_zgloszenia(kod, instance)
 
 	old_wachta_id = getattr(instance, "_old_wachta_id", None)
 	if instance.wachta_id is not None and old_wachta_id != instance.wachta_id:
 		# dopisanie do wachty albo przeniesienie do innej (D18)
-		subject = f"Dodano do wachty {instance.wachta.nazwa}"
-		context = {"zgl": instance, "wachta": instance.wachta, "link": link}
-		wyslij_po_zapisie(subject, instance.email, "emails/wachta_added", context)
+		poczta.wyslij_do_zgloszenia(SzablonMaila.WACHTA, instance, {"wachta": instance.wachta.nazwa})
 
 
 @receiver(post_save, sender=Wplata)
-def wplata_post_save(sender, instance, created, **kwargs):
-	if not created:
+def wplata_post_save(sender, instance, created, raw=False, **kwargs):
+	if not created or raw:
 		return
 	zgl = instance.zgloszenie
-	context = {"zgl": zgl, "wplata": instance, "link": link_zgloszenia(zgl)}
+	dodatkowe = {"kwota": poczta.kwota(instance.kwota)}
 	if instance.rodzaj in ["wplata", "payu"]:
-		subject = f"Zarejestrowaliśmy nową wpłatę {zgl.imie} {zgl.nazwisko}"
-		wyslij_po_zapisie(subject, zgl.email, "emails/wplata", context)
+		poczta.wyslij_do_zgloszenia(SzablonMaila.WPLATA, zgl, dodatkowe)
 	elif instance.rodzaj == "zwrot":
-		subject = f"Zwrot wpłaconych środków {zgl.imie} {zgl.nazwisko}"
-		wyslij_po_zapisie(subject, zgl.email, "emails/wplata_zwrot", context)
+		poczta.wyslij_do_zgloszenia(SzablonMaila.ZWROT, zgl, dodatkowe)
 
 
 @receiver(post_save, sender=Ogloszenie)
-def ogloszenie_post_save(sender, instance, created, **kwargs):
-	if not created:
+def ogloszenie_post_save(sender, instance, created, raw=False, **kwargs):
+	if not created or raw:
 		return
 	rejs = instance.rejs
-	# bez odrzuconych i zanonimizowanych (W9)
+	# bez odrzuconych i zanonimizowanych (W9); maile idą przez kolejkę (cron)
 	zgloszenia = rejs.zgloszenia.exclude(status=Zgloszenie.STATUS_ODRZUCONE).filter(
 		zanonimizowano__isnull=True
 	)
+	dodatkowe = {"tytul_ogloszenia": instance.tytul, "tresc_ogloszenia": instance.text}
 	for z in zgloszenia:
-		subject = f"Nowe ogłoszenie dla rejsu: {rejs.nazwa}"
-		context = {"ogloszenie": instance, "zgl": z, "rejs": rejs, "link": link_zgloszenia(z)}
-		wyslij_po_zapisie(subject, z.email, "emails/ogloszenie", context)
+		poczta.wyslij_do_zgloszenia(SzablonMaila.OGLOSZENIE, z, dodatkowe, natychmiast=False)

@@ -104,3 +104,8 @@ Czeka na autora:
 Potem: jedna uporządkowana lista wszystkich zmian z kolejnością i oceną czasu do zatwierdzenia, następnie implementacja, testy (także na MySQL), próba generalna na kacper180, wdrożenie na produkcję z kopią bazy. Autor upoważnił do zmian na produkcji w jego imieniu; o rzeczach nieodwracalnych (migracje danych, usuwanie, zmiana kluczy) pytać przed wykonaniem.
 
 „Główny administrator” = autor, jedyny poza kapitanem z dostępem do danych wrażliwych.
+
+## Realizacja 29.11.2026 (termin: poniedziałek 30.11)
+Autor: 2FA odłożone na później; zrobić resztę planu i dodatkowo dziennik wszystkich akcji z podglądem w panelu, zwłaszcza maili wychodzących.
+Kolejność: (1) dziennik zdarzeń i dziennik/kolejka maili, (2) ustawienia i szablony maili w panelu, (3) role, kapitan, archiwum, dostęp do danych wrażliwych, (4) zgłoszenia: lista rezerwowa, rezygnacja, limit miejsc, termin zapisów, stan płatności, ponaglenia, mail do wybranych, kontakt alarmowy, stanowiska, data przelewu, wyszukiwanie, historia uczestnika, kontrola dokumentów, podsumowanie rejsu, (5) Crew List FAL Form 5, (6) cyber_Folks: PyMySQL, WhiteNoise, passenger_wsgi, (7) szyfrowanie kluczem publicznym (na końcu, najwięcej ryzyka).
+Stan prac: zapisywany niżej po każdym etapie.

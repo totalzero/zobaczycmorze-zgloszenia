@@ -15,7 +15,6 @@ import hashlib
 import hmac
 import logging
 
-from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,9 @@ class BrakKluczaPayU(Exception):
 
 
 def drugi_klucz():
-	klucz = (settings.PAYU.get("WEBHOOK_SECRET") or "").strip()
+	from .konfiguracja import payu
+
+	klucz = (payu().get("WEBHOOK_SECRET") or "").strip()
 	if not klucz:
 		raise BrakKluczaPayU("WEBHOOK_SECRET (drugi klucz MD5 PayU) nie jest ustawiony")
 	return klucz

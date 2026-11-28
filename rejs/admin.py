@@ -7,6 +7,8 @@ from django.http import HttpResponse
 from rejs.reports import generate_rejs_report
 from django.db.models import Q
 
+from . import dziennik
+from .admin_system import MailInline, ZdarzenieInline  # noqa: F401  (rejestruje modele systemowe)
 from .models import Dane_Dodatkowe, Ogloszenie, PlatnoscPayU, Rejs, Wachta, Wplata, Zgloszenie
 
 
@@ -29,6 +31,12 @@ def generate_report(modeladmin, request, queryset):
 		rejs.nazwa, rejs.pk, request.user.get_username(),
 		request.user.has_perm("rejs.export_sensitive_data"),
 	)
+	dziennik.zapisz(
+		"eksport",
+		f"Pobrano raport Excel rejsu „{rejs.nazwa}”"
+		+ (" z danymi wrażliwymi" if request.user.has_perm("rejs.export_sensitive_data") else " bez danych wrażliwych"),
+		obiekt=rejs, request=request,
+	)
 	return generate_rejs_report(rejs, request.user)
 
 
@@ -41,6 +49,7 @@ def anonimizuj(modeladmin, request, queryset):
 		anonimizuj_zgloszenie(zgl)
 		n += 1
 	logger.info("Anonimizacja %s zgłoszeń przez %s", n, request.user.get_username())
+	dziennik.zapisz("akcja", f"Ręczna anonimizacja zgłoszeń: {n}", request=request)
 	modeladmin.message_user(request, f"Zanonimizowano zgłoszeń: {n}.")
 
 
@@ -52,6 +61,7 @@ def nowy_link(modeladmin, request, queryset):
 	for zgl in queryset:
 		# update(): bez sygnałów, więc bez maili; nowy link trzeba przekazać osobie
 		Zgloszenie.objects.filter(pk=zgl.pk).update(token=uuid.uuid4())
+		dziennik.zapisz("akcja", f"Nowy link do zgłoszenia „{zgl}” (stary przestał działać)", obiekt=zgl, request=request)
 		n += 1
 	logger.info("Nowe linki do %s zgłoszeń wygenerował %s", n, request.user.get_username())
 	modeladmin.message_user(
@@ -242,14 +252,14 @@ class ZgloszenieAdmin(admin.ModelAdmin):
 		"data_zgloszenia", "mail_potwierdzenia",
 	)
 	list_filter = ("rejs", "status", MailPotwierdzeniaFilter)
-	search_fields = ("imie", "nazwisko")
+	search_fields = ("imie", "nazwisko", "email", "telefon")
 	actions = [wyslij_ponownie_potwierdzenie, nowy_link, anonimizuj]
 	readonly_fields = (
 		"rejs_cena", "do_zaplaty", "suma_wplat", "data_zgloszenia",
 		"mail_potwierdzenia_wyslany", "mail_potwierdzenia_proba",
 		"rodo", "zgoda_dane_zdrowotne", "data_zgod", "zanonimizowano",
 	)
-	inlines = [WplataInline, PlatnoscPayUInline]
+	inlines = [WplataInline, PlatnoscPayUInline, MailInline, ZdarzenieInline]
 	fieldsets = (
 		(
 			"Dane zgłoszenia",
@@ -323,6 +333,13 @@ class Dane_DodatkoweAdmin(admin.ModelAdmin):
 		if self._pelny_dostep(request):
 			return ()
 		return self.MASKOWANE
+
+	def change_view(self, request, object_id, form_url="", extra_context=None):
+		if request.method == "GET" and self._pelny_dostep(request):
+			obj = self.get_object(request, object_id)
+			if obj is not None:
+				dziennik.zapisz("dane_wrazliwe", f"Podgląd pełnych danych wrażliwych: {obj.zgloszenie}", obiekt=obj, request=request)
+		return super().change_view(request, object_id, form_url, extra_context)
 
 
 @admin.register(Wplata)

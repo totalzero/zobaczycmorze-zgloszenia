@@ -1,9 +1,0 @@
-{% autoescape off %}
-Dzień dobry {{ zgl.imie }} {{ zgl.nazwisko }},
-dodaliśmy Cię do wachty {{ wachta.nazwa }}.
-
-Więcej szczegółów, w tym skład wachty, znajdziesz na stronie zgłoszenia:
-{{ link }}
-
-{% include "emails/_footer.txt" %}
-{% endautoescape %}

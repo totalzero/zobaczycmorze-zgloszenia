@@ -179,6 +179,7 @@ MIDDLEWARE = [
 	"django.contrib.messages.middleware.MessageMiddleware",
 	"django.middleware.clickjacking.XFrameOptionsMiddleware",
 	"axes.middleware.AxesMiddleware",
+	"rejs.dziennik.DziennikMiddleware",
 ]
 
 ROOT_URLCONF = "zm_zgloszenia.urls"

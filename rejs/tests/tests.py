@@ -623,6 +623,8 @@ class SignalsTest(TestCase):
         Ogloszenie.objects.create(
             rejs=self.rejs, tytul="Ważne ogłoszenie", text="Treść ogłoszenia"
         )
+        from rejs.poczta import wyslij_kolejke
+        wyslij_kolejke()
 
         self.assertEqual(len(mail.outbox), 2)
         recipients = [m.to[0] for m in mail.outbox]

@@ -137,7 +137,7 @@ class MaileBledySmtpTests(TestCase):
 	@override_settings(EMAIL_BACKEND="rejs.tests.test_wazne.FailingBackend")
 	def test_zgloszenie_zapisane_mimo_bledu_smtp(self):
 		rejs = utworz_rejs()
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			response = self.client.post(
 				reverse("zgloszenie_utworz", kwargs={"rejs_id": rejs.id}), dane_formularza(), follow=True
 			)
@@ -152,9 +152,9 @@ class MaileOnCommitTests(TransactionTestCase):
 		admin = User.objects.create_superuser("admin", "a@example.com", "haslo-admina-123")
 		self.client.force_login(admin)
 		rejs = utworz_rejs()
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			zgl = utworz_zgloszenie(rejs)
-		with self.assertLogs("rejs.mailers", level="ERROR"):
+		with self.assertLogs("rejs.poczta", level="ERROR"):
 			zgl.status = Zgloszenie.STATUS_ZAKWALIFIKOWANY
 			zgl.save()
 		zgl.refresh_from_db()
@@ -443,6 +443,10 @@ class OgloszeniaTests(TestCase):
 		utworz_zgloszenie(rejs, imie="Ola", email="o@example.com", status=Zgloszenie.STATUS_ODRZUCONE)
 		mail.outbox.clear()
 		Ogloszenie.objects.create(rejs=rejs, tytul="T", text="X")
+		# ogłoszenia idą przez kolejkę (cron)
+		self.assertEqual(len(mail.outbox), 0)
+		from rejs.poczta import wyslij_kolejke
+		wyslij_kolejke()
 		self.assertEqual([m.to for m in mail.outbox], [["a@example.com"]])
 
 
@@ -492,30 +496,26 @@ class MaileSzablonyTests(TestCase):
 	"""W18: każdy szablon renderuje się bez resztek składni."""
 
 	def test_szablony(self):
+		from rejs import poczta
+		from rejs.models import SzablonMaila
 		rejs = utworz_rejs()
 		zgl = utworz_zgloszenie(rejs)
-		w = Wplata.objects.create(zgloszenie=zgl, kwota=100)
-		from rejs.models import Wachta
-		ctx = {
-			"zgl": zgl, "rejs": rejs, "link": "https://x.example/zgloszenie/abc/", "wplata": w,
-			"wachta": Wachta.objects.create(rejs=rejs, nazwa="A"),
-			"ogloszenie": Ogloszenie(rejs=rejs, tytul="Tytuł", text="Linia 1\nLinia 2"),
-		}
-		for nazwa in ("zgloszenie_utworzone", "zgloszenie_potwierdzone", "zgloszenie_o", "wachta_added", "wplata", "wplata_zwrot", "ogloszenie"):
-			for ext in ("txt", "html"):
-				with self.subTest(szablon=f"{nazwa}.{ext}"):
-					tekst = render_to_string(f"emails/{nazwa}.{ext}", ctx)
-					for zly in ("{%", "%}", "{{", "}}", "% zgl"):
-						self.assertNotIn(zly, tekst)
-					if ext == "txt":
-						self.assertNotIn("<", tekst)
-						self.assertNotIn("&#", tekst)
-					else:
-						self.assertIn('<html lang="pl">', tekst)
-						self.assertNotIn("</br>", tekst)
-		utw = render_to_string("emails/zgloszenie_utworzone.txt", ctx)
+		Wplata.objects.create(zgloszenie=zgl, kwota=100)
+		kody = [k for k, _ in SzablonMaila.KODY]
+		self.assertEqual(SzablonMaila.objects.count(), len(kody))
+		for kod in kody:
+			with self.subTest(szablon=kod):
+				zm = poczta.zmienne_zgloszenia(zgl)
+				zm.update({"kwota": "100,00", "wachta": "A", "tytul_ogloszenia": "T", "tresc_ogloszenia": "Linia 1\nLinia 2"})
+				temat, tekst = poczta.przygotuj(kod, zm)
+				for zly in ("{%", "%}", "{{", "}}", "<", "&#"):
+					self.assertNotIn(zly, tekst)
+					self.assertNotIn(zly, temat)
+				html = poczta.html_maila(temat, tekst)
+				self.assertIn('<html lang="pl">', html)
+		_, utw = poczta.przygotuj("zgloszenie_utworzone", poczta.zmienne_zgloszenia(zgl))
 		self.assertIn("1000,00 zł", utw)
-		self.assertIn("100", render_to_string("emails/zgloszenie_o.html", ctx))
+		self.assertIn("32 1140 2004", utw)
 
 	@override_settings(SITE_URL="https://x.example/")
 	def test_link_bez_podwojnego_ukosnika(self):

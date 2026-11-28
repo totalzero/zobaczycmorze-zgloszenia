@@ -1,0 +1,101 @@
+"""Konfiguracja platformy: ustawienia z panelu, a gdy pole puste, z .env.
+
+Kod aplikacji pyta tutaj (a nie bezpośrednio settings) o pocztę, PayU,
+adres strony, politykę prywatności i okresy retencji.
+"""
+from django.conf import settings
+from django.core.mail import get_connection
+from django.db.utils import DatabaseError
+
+
+def ustawienia():
+	from .models import Ustawienia
+
+	try:
+		return Ustawienia.biezace()
+	except DatabaseError:
+		# tabela jeszcze nie istnieje (przed migracją)
+		return Ustawienia()
+
+
+def _lista(tekst):
+	return [a.strip() for a in (tekst or "").split(",") if a.strip()]
+
+
+def site_url(u=None):
+	u = u or ustawienia()
+	return (u.site_url or settings.SITE_URL).rstrip("/")
+
+
+def polityka_prywatnosci_url(u=None):
+	u = u or ustawienia()
+	return u.polityka_prywatnosci_url or settings.POLITYKA_PRYWATNOSCI_URL
+
+
+def retencja_danych_dodatkowych_dni(u=None):
+	u = u or ustawienia()
+	return u.retencja_danych_dodatkowych_dni or settings.RETENCJA_DANYCH_DODATKOWYCH_DNI
+
+
+def retencja_zgloszen_dni(u=None):
+	u = u or ustawienia()
+	return u.retencja_zgloszen_dni or settings.RETENCJA_ZGLOSZEN_DNI
+
+
+# ---------- poczta ----------
+
+def nadawca(u=None):
+	u = u or ustawienia()
+	return u.nadawca or settings.DEFAULT_FROM_EMAIL
+
+
+def odpowiedz_do(u=None):
+	u = u or ustawienia()
+	return _lista(u.odpowiedz_do) or list(getattr(settings, "EMAIL_REPLY_TO", None) or [])
+
+
+def adresy_bledow(u=None):
+	u = u or ustawienia()
+	return _lista(u.adresy_bledow) or [a for _, a in settings.ADMINS]
+
+
+def polaczenie_smtp(u=None):
+	"""Połączenie do wysyłki maili według ustawień z panelu (puste pola: .env)."""
+	u = u or ustawienia()
+	backend = u.email_backend or settings.EMAIL_BACKEND
+	opcje = {}
+	if backend.endswith("smtp.EmailBackend"):
+		opcje = {
+			"host": u.smtp_host or settings.EMAIL_HOST,
+			"port": u.smtp_port or settings.EMAIL_PORT,
+			"username": u.smtp_uzytkownik or settings.EMAIL_HOST_USER,
+			"password": u.smtp_haslo or settings.EMAIL_HOST_PASSWORD,
+			"timeout": settings.EMAIL_TIMEOUT,
+		}
+		if u.smtp_szyfrowanie == "ssl":
+			opcje.update(use_ssl=True, use_tls=False)
+		elif u.smtp_szyfrowanie == "tls":
+			opcje.update(use_tls=True, use_ssl=False)
+		elif u.smtp_szyfrowanie == "brak":
+			opcje.update(use_tls=False, use_ssl=False)
+	return get_connection(backend, fail_silently=False, **opcje)
+
+
+# ---------- PayU ----------
+
+def payu(u=None):
+	"""Słownik jak settings.PAYU, z wartościami z panelu tam, gdzie są wpisane."""
+	u = u or ustawienia()
+	z_env = settings.PAYU
+	return {
+		"ENV": u.payu_env or z_env.get("ENV") or "sandbox",
+		"CLIENT_ID": u.payu_client_id or z_env.get("CLIENT_ID"),
+		"CLIENT_SECRET": u.payu_client_secret or z_env.get("CLIENT_SECRET"),
+		"POS_ID": u.payu_pos_id or z_env.get("POS_ID"),
+		"WEBHOOK_SECRET": u.payu_drugi_klucz or z_env.get("WEBHOOK_SECRET"),
+	}
+
+
+def payu_wlaczone(u=None):
+	p = payu(u)
+	return all((p.get(k) or "").strip() for k in ("CLIENT_ID", "CLIENT_SECRET", "POS_ID", "WEBHOOK_SECRET"))

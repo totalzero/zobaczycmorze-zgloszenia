@@ -4,6 +4,7 @@ from django import forms
 from django.core.validators import RegexValidator
 from django.utils import timezone
 
+from .konfiguracja import ustawienia
 from .models import Dane_Dodatkowe, Zgloszenie
 
 telefon_validator = RegexValidator(
@@ -149,7 +150,7 @@ class ZgloszenieForm(DostepnyFormularzMixin, forms.ModelForm):
 				raise forms.ValidationError(
 					"Na ten rejs istnieje już zgłoszenie dla tej osoby. Link do zgłoszenia "
 					"wysłaliśmy mailem po pierwszym zapisie. Jeśli go nie masz, napisz do "
-					"fundacji: fundacja@zobaczycmorze.pl.",
+					f"fundacji: {ustawienia().email_fundacji}.",
 					code="duplikat",
 				)
 

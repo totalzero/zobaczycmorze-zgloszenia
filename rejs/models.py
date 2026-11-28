@@ -428,3 +428,229 @@ class PlatnoscPayU(models.Model):
 
 	def __str__(self):
 		return f"{self.zgloszenie} – {self.typ} – {self.kwota} PLN"
+
+
+# ==============================================================================
+# Ustawienia w panelu, szablony maili, dziennik maili i zdarzeń
+# ==============================================================================
+
+
+class Ustawienia(models.Model):
+	"""Jeden rekord (pk=1) z konfiguracją edytowaną w panelu.
+
+	Puste pole znaczy „użyj wartości z .env” (settings), więc instancja bez
+	wypełnionych ustawień działa jak dotąd. Sekrety są zaszyfrowane i w panelu
+	tylko do wpisania (rejs.admin.UstawieniaForm).
+	"""
+
+	BACKENDY = [
+		("", "z pliku .env"),
+		("django.core.mail.backends.smtp.EmailBackend", "SMTP (prawdziwa wysyłka)"),
+		("django.core.mail.backends.console.EmailBackend", "konsola (tylko log, bez wysyłki)"),
+		("django.core.mail.backends.filebased.EmailBackend", "pliki (bez wysyłki)"),
+	]
+	SZYFROWANIE_SMTP = [("", "z pliku .env"), ("tls", "STARTTLS (zwykle port 587)"), ("ssl", "SSL (zwykle port 465)"), ("brak", "bez szyfrowania")]
+	PAYU_ENV = [("", "z pliku .env"), ("sandbox", "sandbox (testy)"), ("production", "produkcja")]
+
+	# dane fundacji używane w mailach i na stronie
+	nazwa_fundacji = models.CharField(max_length=200, default="Fundacja Zobaczyć Morze im. Tomka Opoki")
+	adres_fundacji = models.TextField(default="ul. Gryfa Pomorskiego 87b / 1\n81-572 Gdynia", verbose_name="adres fundacji")
+	email_fundacji = models.EmailField(default="fundacja@zobaczycmorze.pl", verbose_name="adres e-mail fundacji")
+	kontakt_telefoniczny = models.CharField(max_length=200, blank=True, default="Robert: +48 601 323 630", verbose_name="kontakt telefoniczny", help_text="Pokazywany w mailach, np. „Robert: +48 601 323 630”.")
+	numer_konta = models.CharField(max_length=60, default="32 1140 2004 0000 3102 7660 0864", verbose_name="numer rachunku bankowego")
+	nazwa_banku = models.CharField(max_length=100, blank=True, default="mBank", verbose_name="nazwa banku")
+	strona_www = models.URLField(blank=True, default="https://www.zobaczycmorze.pl", verbose_name="strona internetowa fundacji")
+	termin_zaliczki_dni = models.PositiveIntegerField(default=15, verbose_name="termin wpłaty zaliczki (dni od zgłoszenia)")
+	termin_doplaty_dni = models.PositiveIntegerField(default=14, verbose_name="termin dopłaty (dni od zakwalifikowania)")
+	stopka_maila = models.TextField(
+		blank=True,
+		default="{{ nazwa_fundacji }}\n{{ adres_fundacji }}\n{{ email_fundacji }}",
+		verbose_name="stopka maili",
+		help_text="Dopisywana na końcu każdego maila. Można używać tych samych zmiennych co w szablonach maili.",
+	)
+
+	# poczta
+	email_backend = models.CharField(max_length=100, blank=True, choices=BACKENDY, verbose_name="sposób wysyłki maili")
+	smtp_host = models.CharField(max_length=200, blank=True, verbose_name="serwer SMTP")
+	smtp_port = models.PositiveIntegerField(null=True, blank=True, verbose_name="port SMTP")
+	smtp_uzytkownik = models.CharField(max_length=200, blank=True, verbose_name="użytkownik SMTP")
+	smtp_haslo = EncryptedTextField(blank=True, default="", verbose_name="hasło SMTP")
+	smtp_szyfrowanie = models.CharField(max_length=5, blank=True, choices=SZYFROWANIE_SMTP, verbose_name="szyfrowanie SMTP")
+	nadawca = models.CharField(max_length=200, blank=True, verbose_name="adres nadawcy", help_text="Np. „Fundacja Zobaczyć Morze <zgloszenia@zobaczycmorze.pl>”. Puste: z .env.")
+	odpowiedz_do = models.CharField(max_length=500, blank=True, verbose_name="adres do odpowiedzi (Reply-To)", help_text="Kilka adresów oddziel przecinkami. Puste: z .env.")
+	adresy_bledow = models.CharField(max_length=500, blank=True, verbose_name="adresy do raportów o błędach", help_text="Kilka adresów oddziel przecinkami. Puste: z .env (ADMINS).")
+	limit_maili_na_przebieg = models.PositiveIntegerField(default=50, verbose_name="limit maili z kolejki na jedno uruchomienie", help_text="Kolejkę (ogłoszenia, ponaglenia, maile do wielu osób) wysyła zadanie cron. Limit chroni przed przekroczeniem dziennego limitu hostingu.")
+
+	# PayU
+	payu_env = models.CharField(max_length=10, blank=True, choices=PAYU_ENV, verbose_name="środowisko PayU")
+	payu_pos_id = models.CharField(max_length=50, blank=True, verbose_name="PayU: identyfikator punktu (POS ID)")
+	payu_client_id = models.CharField(max_length=100, blank=True, verbose_name="PayU: client_id (OAuth)")
+	payu_client_secret = EncryptedTextField(blank=True, default="", verbose_name="PayU: client_secret (OAuth)")
+	payu_drugi_klucz = EncryptedTextField(blank=True, default="", verbose_name="PayU: drugi klucz (MD5)")
+
+	# strona i RODO
+	site_url = models.URLField(blank=True, verbose_name="adres strony (w linkach w mailach)", help_text="Np. https://zgloszenia.zobaczycmorze.pl. Puste: z .env.")
+	polityka_prywatnosci_url = models.URLField(blank=True, verbose_name="adres polityki prywatności", help_text="Puste: strona /polityka-prywatnosci/ albo wartość z .env.")
+	retencja_danych_dodatkowych_dni = models.PositiveIntegerField(null=True, blank=True, verbose_name="usuwanie PESEL-i i dokumentów (dni po rejsie)", help_text="Puste: z .env (domyślnie 30).")
+	retencja_zgloszen_dni = models.PositiveIntegerField(null=True, blank=True, verbose_name="anonimizacja zgłoszeń (dni po rejsie)", help_text="Puste: z .env (domyślnie 365).")
+	retencja_dziennika_dni = models.PositiveIntegerField(default=730, verbose_name="przechowywanie dziennika zdarzeń i maili (dni)")
+
+	zmieniono = models.DateTimeField(auto_now=True, verbose_name="ostatnia zmiana")
+	smtp_haslo_zmienione = models.DateTimeField(null=True, blank=True, editable=False)
+	payu_client_secret_zmieniony = models.DateTimeField(null=True, blank=True, editable=False)
+	payu_drugi_klucz_zmieniony = models.DateTimeField(null=True, blank=True, editable=False)
+
+	SEKRETY = ("smtp_haslo", "payu_client_secret", "payu_drugi_klucz")
+
+	class Meta:
+		verbose_name = "Ustawienia"
+		verbose_name_plural = "Ustawienia"
+
+	def __str__(self):
+		return "Ustawienia platformy"
+
+	def save(self, *args, **kwargs):
+		self.pk = 1
+		super().save(*args, **kwargs)
+
+	@classmethod
+	def biezace(cls):
+		obj = cls.objects.filter(pk=1).first()
+		if obj is None:
+			obj, _ = cls.objects.get_or_create(pk=1)
+		return obj
+
+
+class SzablonMaila(models.Model):
+	"""Treść maila edytowana w panelu. Zmienne w podwójnych klamrach, np. {{ imie }}."""
+
+	ZGLOSZENIE_UTWORZONE = "zgloszenie_utworzone"
+	ZAKWALIFIKOWANY = "zakwalifikowany"
+	ODRZUCONY = "odrzucony"
+	LISTA_REZERWOWA = "lista_rezerwowa"
+	REZYGNACJA = "rezygnacja"
+	WACHTA = "wachta"
+	WPLATA = "wplata"
+	ZWROT = "zwrot"
+	OGLOSZENIE = "ogloszenie"
+	PONAGLENIE_ZALICZKA = "ponaglenie_zaliczka"
+	PONAGLENIE_DOPLATA = "ponaglenie_doplata"
+	PONAGLENIE_DANE = "ponaglenie_dane"
+	KODY = [
+		(ZGLOSZENIE_UTWORZONE, "Potwierdzenie zgłoszenia"),
+		(ZAKWALIFIKOWANY, "Zakwalifikowanie na rejs"),
+		(ODRZUCONY, "Odrzucenie zgłoszenia"),
+		(LISTA_REZERWOWA, "Wpisanie na listę rezerwową"),
+		(REZYGNACJA, "Potwierdzenie rezygnacji"),
+		(WACHTA, "Przydział do wachty"),
+		(WPLATA, "Potwierdzenie wpłaty"),
+		(ZWROT, "Potwierdzenie zwrotu"),
+		(OGLOSZENIE, "Nowe ogłoszenie"),
+		(PONAGLENIE_ZALICZKA, "Ponaglenie: zaliczka"),
+		(PONAGLENIE_DOPLATA, "Ponaglenie: dopłata"),
+		(PONAGLENIE_DANE, "Ponaglenie: dane do ubezpieczenia i Crew List"),
+	]
+
+	kod = models.CharField(max_length=40, choices=KODY, unique=True, verbose_name="rodzaj maila")
+	temat = models.CharField(max_length=300)
+	tresc = models.TextField(verbose_name="treść")
+	zmieniono = models.DateTimeField(auto_now=True, verbose_name="ostatnia zmiana")
+
+	class Meta:
+		verbose_name = "Szablon maila"
+		verbose_name_plural = "Szablony maili"
+		ordering = ["kod"]
+
+	def __str__(self):
+		return self.get_kod_display()
+
+
+class Mail(models.Model):
+	"""Każdy mail wychodzący: treść, adresat, stan wysyłki (kolejka i historia)."""
+
+	OCZEKUJE = "oczekuje"
+	WYSLANY = "wyslany"
+	BLAD = "blad"
+	ANULOWANY = "anulowany"
+	STATUSY = [
+		(OCZEKUJE, "w kolejce"),
+		(WYSLANY, "wysłany"),
+		(BLAD, "błąd wysyłki"),
+		(ANULOWANY, "anulowany"),
+	]
+	MAKS_PROB = 5
+
+	utworzono = models.DateTimeField(auto_now_add=True, db_index=True)
+	adresat = models.CharField(max_length=254, verbose_name="do")
+	temat = models.CharField(max_length=300)
+	tresc_txt = models.TextField(verbose_name="treść (tekst)")
+	tresc_html = models.TextField(blank=True, verbose_name="treść (HTML)")
+	rodzaj = models.CharField(max_length=40, blank=True, verbose_name="rodzaj")
+	status = models.CharField(max_length=10, choices=STATUSY, default=OCZEKUJE, db_index=True)
+	proby = models.PositiveIntegerField(default=0, verbose_name="liczba prób")
+	ostatni_blad = models.TextField(blank=True, verbose_name="ostatni błąd")
+	wyslano = models.DateTimeField(null=True, blank=True, verbose_name="wysłano")
+	ostatnia_proba = models.DateTimeField(null=True, blank=True, verbose_name="ostatnia próba")
+	zgloszenie = models.ForeignKey(Zgloszenie, null=True, blank=True, on_delete=models.SET_NULL, related_name="maile")
+	rejs = models.ForeignKey(Rejs, null=True, blank=True, on_delete=models.SET_NULL, related_name="maile")
+	zlecil = models.CharField(max_length=150, blank=True, verbose_name="zlecił", help_text="Konto w panelu albo „system”.")
+
+	class Meta:
+		verbose_name = "Mail wychodzący"
+		verbose_name_plural = "Maile wychodzące"
+		ordering = ["-utworzono"]
+
+	def __str__(self):
+		return f"{self.temat} → {self.adresat}"
+
+
+class Zdarzenie(models.Model):
+	"""Dziennik: kto, kiedy i co zrobił (panel, uczestnik, PayU, system)."""
+
+	LOGOWANIE = "logowanie"
+	DODANIE = "dodanie"
+	ZMIANA = "zmiana"
+	USUNIECIE = "usuniecie"
+	MAIL = "mail"
+	PLATNOSC = "platnosc"
+	UCZESTNIK = "uczestnik"
+	DANE_WRAZLIWE = "dane_wrazliwe"
+	EKSPORT = "eksport"
+	AKCJA = "akcja"
+	SYSTEM = "system"
+	BEZPIECZENSTWO = "bezpieczenstwo"
+	KATEGORIE = [
+		(LOGOWANIE, "logowanie do panelu"),
+		(DODANIE, "dodanie"),
+		(ZMIANA, "zmiana"),
+		(USUNIECIE, "usunięcie"),
+		(MAIL, "mail"),
+		(PLATNOSC, "płatność"),
+		(UCZESTNIK, "działanie uczestnika"),
+		(DANE_WRAZLIWE, "dostęp do danych wrażliwych"),
+		(EKSPORT, "eksport, raport"),
+		(AKCJA, "akcja w panelu"),
+		(SYSTEM, "system"),
+		(BEZPIECZENSTWO, "bezpieczeństwo"),
+	]
+
+	czas = models.DateTimeField(auto_now_add=True, db_index=True)
+	kategoria = models.CharField(max_length=20, choices=KATEGORIE, db_index=True)
+	kto = models.CharField(max_length=150, verbose_name="kto", help_text="Konto w panelu, „uczestnik”, „PayU” albo „system”.")
+	uzytkownik = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="konto")
+	ip = models.GenericIPAddressField(null=True, blank=True, verbose_name="adres IP")
+	opis = models.TextField()
+	obiekt_typ = models.CharField(max_length=60, blank=True, verbose_name="rodzaj obiektu")
+	obiekt_id = models.CharField(max_length=40, blank=True, verbose_name="identyfikator obiektu")
+	obiekt_nazwa = models.CharField(max_length=300, blank=True, verbose_name="obiekt")
+	zmiany = models.JSONField(null=True, blank=True)
+	rejs = models.ForeignKey(Rejs, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+	zgloszenie = models.ForeignKey(Zgloszenie, null=True, blank=True, on_delete=models.SET_NULL, related_name="zdarzenia")
+
+	class Meta:
+		verbose_name = "Zdarzenie"
+		verbose_name_plural = "Dziennik zdarzeń"
+		ordering = ["-czas", "-id"]
+
+	def __str__(self):
+		return f"{self.czas:%Y-%m-%d %H:%M} {self.kto}: {self.opis[:80]}"
