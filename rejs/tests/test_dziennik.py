@@ -191,6 +191,26 @@ class UstawieniaPaneluTests(TestCase):
 		z = Zdarzenie.objects.filter(obiekt_typ="Ustawienia").first()
 		self.assertNotIn("tajne-haslo-smtp", str(z.zmiany))
 
+	@override_settings(
+		EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend", EMAIL_HOST="smtp.example.com", EMAIL_PORT=465,
+		EMAIL_USE_TLS=False, EMAIL_USE_SSL=True, EMAIL_HOST_USER="zgloszenia@example.com", EMAIL_HOST_PASSWORD="haslo-z-env",
+		DEFAULT_FROM_EMAIL="Fundacja <zgloszenia@example.com>",
+	)
+	def test_puste_pola_wypelnione_z_env(self):
+		u = Ustawienia.biezace()
+		u.smtp_port = 2525
+		u.save()
+		r = self.client.get(reverse("admin:rejs_ustawienia_change", args=[1]))
+		form = r.context["adminform"].form
+		self.assertEqual(form.initial["smtp_host"], "smtp.example.com")
+		self.assertEqual(form.initial["smtp_szyfrowanie"], "ssl")
+		self.assertEqual(form.initial["email_backend"], "django.core.mail.backends.smtp.EmailBackend")
+		self.assertEqual(form.initial["nadawca"], "Fundacja <zgloszenia@example.com>")
+		self.assertEqual(form.initial["smtp_port"], 2525)  # wartość z panelu zostaje
+		self.assertEqual(form.initial["smtp_haslo"], "")
+		self.assertNotContains(r, "haslo-z-env")
+		self.assertContains(r, "Działa wartość z .env.")
+
 	def test_mail_testowy(self):
 		r = self.client.post(reverse("admin:rejs_ustawienia_test_mail"), {"adres": "test@example.com"})
 		self.assertEqual(r.status_code, 302)

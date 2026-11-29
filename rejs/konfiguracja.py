@@ -42,6 +42,41 @@ def retencja_zgloszen_dni(u=None):
 	return u.retencja_zgloszen_dni or settings.RETENCJA_ZGLOSZEN_DNI
 
 
+def wartosci_z_env():
+	"""Wartości z .env (settings) dla pól Ustawień, bez sekretów.
+
+	Panel wpisuje je w puste pola formularza, żeby było widać, co działa.
+	"""
+	szyfrowanie = "ssl" if getattr(settings, "EMAIL_USE_SSL", False) else ("tls" if settings.EMAIL_USE_TLS else "brak")
+	p = settings.PAYU
+	return {
+		"email_backend": settings.EMAIL_BACKEND,
+		"smtp_host": settings.EMAIL_HOST,
+		"smtp_port": settings.EMAIL_PORT,
+		"smtp_uzytkownik": settings.EMAIL_HOST_USER,
+		"smtp_szyfrowanie": szyfrowanie,
+		"nadawca": settings.DEFAULT_FROM_EMAIL,
+		"odpowiedz_do": ", ".join(getattr(settings, "EMAIL_REPLY_TO", None) or []),
+		"adresy_bledow": ", ".join(a for _, a in settings.ADMINS),
+		"payu_env": p.get("ENV") or "sandbox",
+		"payu_pos_id": p.get("POS_ID") or "",
+		"payu_client_id": p.get("CLIENT_ID") or "",
+		"site_url": settings.SITE_URL,
+		"polityka_prywatnosci_url": settings.POLITYKA_PRYWATNOSCI_URL,
+		"retencja_danych_dodatkowych_dni": settings.RETENCJA_DANYCH_DODATKOWYCH_DNI,
+		"retencja_zgloszen_dni": settings.RETENCJA_ZGLOSZEN_DNI,
+	}
+
+
+def sekrety_z_env():
+	"""Które sekrety są ustawione w .env (bez ich wartości)."""
+	return {
+		"smtp_haslo": bool(settings.EMAIL_HOST_PASSWORD),
+		"payu_client_secret": bool(settings.PAYU.get("CLIENT_SECRET")),
+		"payu_drugi_klucz": bool(settings.PAYU.get("WEBHOOK_SECRET")),
+	}
+
+
 # ---------- poczta ----------
 
 def nadawca(u=None):

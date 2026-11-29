@@ -45,6 +45,16 @@ class UstawieniaForm(forms.ModelForm):
 
 	def __init__(self, *args, **kwargs):
 		super().__init__(*args, **kwargs)
+		# puste pola pokazują wartość z .env; po zapisie trafia ona do panelu
+		for pole, wartosc in konfiguracja.wartosci_z_env().items():
+			if pole not in self.fields or getattr(self.instance, pole, None) not in ("", None) or wartosc in ("", None):
+				continue
+			f = self.fields[pole]
+			if getattr(f, "choices", None) and wartosc not in dict(f.choices):
+				continue
+			self.initial[pole] = wartosc
+			f.help_text = (f.help_text + " " if f.help_text else "") + "Wpisano wartość z .env."
+		z_env = konfiguracja.sekrety_z_env()
 		for pole in Ustawienia.SEKRETY:
 			f = self.fields[pole]
 			f.required = False
@@ -53,7 +63,7 @@ class UstawieniaForm(forms.ModelForm):
 			if zapisany:
 				f.help_text = "Ustawiony" + (f", zmieniony {timezone.localtime(kiedy):%d.%m.%Y %H:%M}" if kiedy else "") + ". Wpisz nową wartość, żeby zmienić; puste pole zostawia obecną."
 			else:
-				f.help_text = "Nie ustawiony w panelu (działa wartość z .env, jeśli jest)."
+				f.help_text = "Nie ustawiony w panelu. " + ("Działa wartość z .env." if z_env[pole] else "W .env też go nie ma.")
 		self.initial.update({p: "" for p in Ustawienia.SEKRETY})
 
 	@staticmethod
