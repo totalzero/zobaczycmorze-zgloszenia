@@ -121,7 +121,12 @@ def generate_report(modeladmin, request, queryset):
 		f"Pobrano raport Excel rejsu „{rejs.nazwa}”" + (" z danymi wrażliwymi" if wrazliwe else " bez danych wrażliwych"),
 		obiekt=rejs, request=request,
 	)
-	return generate_rejs_report(rejs, request.user)
+	from . import klucze
+
+	klucz = klucze.klucz_rejsu(request, rejs)
+	if wrazliwe and klucz is None and hasattr(rejs, "klucz"):
+		modeladmin.message_user(request, "Dane wrażliwe są zaszyfrowane, a twoje konto nie ma do nich klucza (zaloguj się ponownie albo poproś głównego administratora). Raport bez danych wrażliwych.", level="warning")
+	return generate_rejs_report(rejs, request.user, klucz)
 
 
 @admin.action(description="Anonimizuj wybrane zgłoszenia (RODO)", permissions=["delete"])
@@ -577,6 +582,25 @@ class RejsAdminBazowy(ZakresRejsowMixin, admin.ModelAdmin):
 		("Podsumowanie", {"fields": ("podsumowanie",)}),
 	)
 
+	def save_related(self, request, form, formsets, change):
+		super().save_related(request, form, formsets, change)
+		from . import klucze
+
+		if not klucze.wlaczone():
+			return
+		rejs = form.instance
+		if not hasattr(rejs, "klucz"):
+			rejs.refresh_from_db()
+		for _, user in klucze.uzupelnij_dostepy(request, [rejs]):
+			messages.warning(
+				request,
+				f"Konto {user.get_username()} nie ma jeszcze dostępu do zaszyfrowanych danych tego rejsu. "
+				"Dostanie go automatycznie, gdy zaloguje się główny administrator.",
+			)
+		bez_klucza = rejs.kapitanowie.filter(klucz_zm__isnull=True)
+		for user in bez_klucza:
+			messages.warning(request, f"Konto {user.get_username()} nie logowało się jeszcze; dostęp do zaszyfrowanych danych dostanie po pierwszym zalogowaniu i zalogowaniu głównego administratora.")
+
 	def _rejs_obiektu(self, obj):
 		return obj
 
@@ -856,12 +880,25 @@ class Dane_DodatkoweAdmin(ZakresRejsowMixin, admin.ModelAdmin):
 		return self.PELNE if self._pelny_dostep(request, obj) else self.MASKOWANE
 
 	def get_readonly_fields(self, request, obj=None):
-		if self._pelny_dostep(request, obj) and request.user.is_superuser:
+		# po włączeniu szyfrowania danych nie poprawia się w panelu (robi to uczestnik)
+		if self._pelny_dostep(request, obj) and request.user.is_superuser and not hasattr(obj.zgloszenie.rejs, "klucz"):
 			return ("braki_opis",)
 		return self.get_fields(request, obj)
 
 	def has_add_permission(self, request):
 		return False
+
+	def get_object(self, request, object_id, from_field=None):
+		obj = super().get_object(request, object_id, from_field)
+		if obj is not None and obj.zaszyfrowane and self._pelny_dostep(request, obj):
+			from . import klucze
+
+			klucz = klucze.klucz_rejsu(request, obj.zgloszenie.rejs)
+			if klucz is not None:
+				obj.odszyfruj(klucz)
+			elif request.method == "GET":
+				messages.warning(request, "Dane są zaszyfrowane, a twoje konto nie ma do nich klucza. Zaloguj się ponownie; jeśli to nie pomoże, poproś głównego administratora o dostęp.")
+		return obj
 
 	def change_view(self, request, object_id, form_url="", extra_context=None):
 		if request.method == "GET":

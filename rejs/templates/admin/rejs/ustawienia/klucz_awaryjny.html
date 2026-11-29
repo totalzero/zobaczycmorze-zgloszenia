@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Szyfrowanie włączone</h1>
+<p>Zaszyfrowano dane {{ liczba }} osób.</p>
+<h2>Klucz awaryjny</h2>
+<p>Zapisz go teraz na papierze, znak po znaku, i schowaj w sejfie fundacji. Ta strona pokazuje go tylko raz i nigdzie nie jest zapisany. Klucz przywraca dostęp do danych wrażliwych, gdy główny administrator straci hasło.</p>
+<p style="font-family: monospace; font-size: 1.4em; letter-spacing: 0.1em;">{{ klucz }}</p>
+<p>Klucz ma 13 grup po 4 znaki (ostatnia krótsza); są w nim tylko wielkie litery od A do Z i cyfry od 2 do 7.</p>
+<p><a href="{% url 'admin:rejs_ustawienia_change' 1 %}">Zapisałem klucz, wróć do ustawień</a></p>
+{% endblock %}

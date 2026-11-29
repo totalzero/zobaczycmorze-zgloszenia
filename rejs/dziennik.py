@@ -30,7 +30,9 @@ UKRYTE = "(ukryte)"
 
 # pola, których wartości się nie zapisuje (model -> pola)
 POLA_UKRYTE = {
-	"dane_dodatkowe": {"poz1", "poz2", "poz3", "pos4", "pos5", "pos6"},
+	"dane_dodatkowe": {"poz1", "poz2", "poz3", "pos4", "pos5", "pos6", "pos7", "kontakt_alarmowy", "kontakt_alarmowy_telefon"},
+	"kluczkonta": {"sol", "prywatny"},
+	"dostepdorejsu": {"klucz"},
 	"zgloszenie": {"wzrok", "token"},
 	"ustawienia": {"smtp_haslo", "payu_client_secret", "payu_drugi_klucz"},
 	"user": {"password"},

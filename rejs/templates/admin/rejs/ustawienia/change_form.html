@@ -15,4 +15,26 @@
     <button type="submit">Sprawdź połączenie z PayU</button>
   </form>
 </section>
+{% if request.user.is_superuser %}
+<section aria-labelledby="szyfrowanie-tytul" style="margin: 1em 0; padding: 1em; border: 1px solid #ccc;">
+  <h2 id="szyfrowanie-tytul">Szyfrowanie danych wrażliwych kluczem publicznym</h2>
+  {% if szyfrowanie_wlaczono %}
+  <p>Włączone {{ szyfrowanie_wlaczono|date:"d.m.Y H:i" }}. PESEL, dokumenty i kontakty alarmowe odczyta tylko kapitan rejsu i główny administrator po zalogowaniu.</p>
+  {% if not klucz_odblokowany %}<p><strong>Twój klucz nie jest odblokowany w tej sesji. Wyloguj się i zaloguj ponownie.</strong></p>{% endif %}
+  {% else %}
+  <p>Teraz dane wrażliwe są szyfrowane kluczem zapisanym na serwerze. Po włączeniu każdy rejs dostanie własny klucz, a serwer sam nie będzie umiał niczego odszyfrować: odczyta je tylko kapitan rejsu i główny administrator po zalogowaniu. Istniejące dane, także archiwalne, zostaną zaszyfrowane od razu.</p>
+  <p>Na następnej stronie zobaczysz <strong>klucz awaryjny</strong>, tylko jeden raz. Zapisz go na papierze i schowaj w bezpiecznym miejscu. Bez niego utrata hasła głównego administratora oznacza utratę danych wrażliwych.</p>
+  {% if klucz_odblokowany %}
+  <form method="post" action="{% url 'admin:rejs_ustawienia_wlacz_szyfrowanie' %}">
+    {% csrf_token %}
+    <p><input type="checkbox" id="potwierdzam" name="potwierdzam" value="tak" required>
+    <label for="potwierdzam">Rozumiem, zapiszę klucz awaryjny</label></p>
+    <button type="submit">Włącz szyfrowanie</button>
+  </form>
+  {% else %}
+  <p><strong>Żeby włączyć szyfrowanie, wyloguj się i zaloguj ponownie</strong> (przy logowaniu tworzy się twój klucz).</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

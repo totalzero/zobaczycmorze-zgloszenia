@@ -8,7 +8,7 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from . import poczta
-from .models import Ogloszenie, SzablonMaila, Wplata, Zgloszenie
+from .models import Ogloszenie, Rejs, SzablonMaila, Wplata, Zgloszenie
 from .poczta import link_zgloszenia, po_zapisie  # noqa: F401  (używane w testach i widokach)
 
 SZABLON_POTWIERDZENIA = SzablonMaila.ZGLOSZENIE_UTWORZONE
@@ -98,3 +98,18 @@ def ogloszenie_post_save(sender, instance, created, raw=False, **kwargs):
 	dodatkowe = {"tytul_ogloszenia": instance.tytul, "tresc_ogloszenia": instance.text}
 	for z in zgloszenia:
 		poczta.wyslij_do_zgloszenia(SzablonMaila.OGLOSZENIE, z, dodatkowe, natychmiast=False)
+
+
+@receiver(post_save, sender=Rejs)
+def rejs_klucz(sender, instance, created, raw=False, **kwargs):
+	"""Nowy rejs po włączeniu szyfrowania dostaje własną parę kluczy."""
+	if raw:
+		return
+	from .dziennik import biezace_zadanie
+	from .klucze import zaloz_klucz_rejsu
+
+	prywatny = zaloz_klucz_rejsu(instance)
+	request = biezace_zadanie()
+	if prywatny is not None and request is not None:
+		# kapitanowie dopisani w tym samym formularzu dostaną klucz w save_related
+		request.__dict__.setdefault("_zm_klucze_rejsow", {})[instance.pk] = prywatny

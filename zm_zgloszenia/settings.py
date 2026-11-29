@@ -159,7 +159,8 @@ INSTALLED_APPS = [
 # pary użytkownik + adres IP blokada na godzinę.
 AUTHENTICATION_BACKENDS = [
 	"axes.backends.AxesStandaloneBackend",
-	"django.contrib.auth.backends.ModelBackend",
+	# ModelBackend, który przy logowaniu odblokowuje klucz konta (rejs.klucze)
+	"rejs.klucze.Backend",
 ]
 AXES_FAILURE_LIMIT = env_int("AXES_FAILURE_LIMIT", 5)
 AXES_COOLOFF_TIME = env_int("AXES_COOLOFF_HOURS", 1)
@@ -180,6 +181,7 @@ MIDDLEWARE = [
 	"django.middleware.clickjacking.XFrameOptionsMiddleware",
 	"axes.middleware.AxesMiddleware",
 	"rejs.dziennik.DziennikMiddleware",
+	"rejs.szyfrowanie.KluczMiddleware",
 ]
 
 ROOT_URLCONF = "zm_zgloszenia.urls"
@@ -271,6 +273,10 @@ AUTH_PASSWORD_VALIDATORS = [
 	},
 	{
 		"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+	},
+	# nie sprawdza hasła, tylko przy jego zmianie przeszyfrowuje klucz konta
+	{
+		"NAME": "rejs.klucze.ZmianaHasla",
 	},
 ]
 

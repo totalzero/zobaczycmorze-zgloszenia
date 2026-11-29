@@ -141,7 +141,42 @@ class UstawieniaAdmin(admin.ModelAdmin):
 		return [
 			path("test-mail/", self.admin_site.admin_view(self.test_mail), name="rejs_ustawienia_test_mail"),
 			path("test-payu/", self.admin_site.admin_view(self.test_payu), name="rejs_ustawienia_test_payu"),
+			path("wlacz-szyfrowanie/", self.admin_site.admin_view(self.wlacz_szyfrowanie), name="rejs_ustawienia_wlacz_szyfrowanie"),
 		] + super().get_urls()
+
+	def change_view(self, request, object_id, form_url="", extra_context=None):
+		from . import szyfrowanie
+
+		u = Ustawienia.biezace()
+		extra_context = {
+			**(extra_context or {}),
+			"szyfrowanie_wlaczono": u.szyfrowanie_wlaczono,
+			"klucz_odblokowany": szyfrowanie.z_sesji(request) is not None,
+		}
+		return super().change_view(request, object_id, form_url, extra_context)
+
+	def wlacz_szyfrowanie(self, request):
+		from django.template.response import TemplateResponse
+
+		from . import klucze, szyfrowanie
+
+		powrot = redirect(reverse("admin:rejs_ustawienia_change", args=[1]))
+		if request.method != "POST" or not request.user.is_superuser:
+			return powrot
+		if request.POST.get("potwierdzam") != "tak":
+			messages.error(request, "Zaznacz potwierdzenie, że zapiszesz klucz awaryjny.")
+			return powrot
+		try:
+			tekst, n = klucze.wlacz(request)
+		except szyfrowanie.BladSzyfrowania as e:
+			messages.error(request, str(e))
+			return powrot
+		dziennik.zapisz("akcja", f"Włączono szyfrowanie kluczem publicznym; zaszyfrowano dane {n} osób", request=request)
+		odp = TemplateResponse(request, "admin/rejs/ustawienia/klucz_awaryjny.html", {
+			**self.admin_site.each_context(request), "title": "Klucz awaryjny", "klucz": tekst, "liczba": n,
+		})
+		odp["Cache-Control"] = "no-store"
+		return odp
 
 	def test_mail(self, request):
 		if request.method != "POST" or not tylko_administrator(request):

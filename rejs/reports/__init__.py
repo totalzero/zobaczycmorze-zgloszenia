@@ -5,8 +5,8 @@ from .builder import RaportRejsuBuilder
 from .excel import ExcelExporter
 
 
-def generate_rejs_report(rejs, user):
-	builder = RaportRejsuBuilder(rejs, user)
+def generate_rejs_report(rejs, user, klucz=None):
+	builder = RaportRejsuBuilder(rejs, user, klucz)
 
 	# ---------- NAZWA PLIKU ----------
 	# nazwa pliku bez polskich znaków i cudzysłowów (W19)

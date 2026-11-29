@@ -263,12 +263,34 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 		self.fields["poz2"].choices = [PUSTA_OPCJA] + list(Dane_Dodatkowe.typ_dokumentu)
 		for pole in ("pos7", "kontakt_alarmowy", "kontakt_alarmowy_telefon"):
 			self.fields[pole].required = True
-		if not self.initial.get("pos7"):
+		# wartości zaszyfrowane kluczem rejsu: nie da się ich pokazać, więc
+		# pole jest puste, a puste przy zapisie zostawia zapisaną wartość
+		from .models import Zaszyfrowane
+
+		self._zachowane = {}
+		for pole in Dane_Dodatkowe.POLA_SZYFROWANE:
+			v = getattr(self.instance, pole, None) if self.instance.pk else None
+			if isinstance(v, Zaszyfrowane):
+				self._zachowane[pole] = v
+				self.initial[pole] = ""
+				f = self.fields[pole]
+				f.required = False
+				f.help_text = "Zapisane i zaszyfrowane, więc nie widać poprzedniej wartości. Zostaw puste, żeby jej nie zmieniać, albo wpisz nową."
+		if not self.initial.get("pos7") and "pos7" not in self._zachowane:
 			self.initial["pos7"] = "Polska"
 		self._ustaw_aria()
 
+	def clean(self):
+		cleaned = super().clean()
+		for pole, v in self._zachowane.items():
+			if not cleaned.get(pole) and pole not in self.errors:
+				cleaned[pole] = v
+		return cleaned
+
 	def clean_poz1(self):
 		pesel = (self.cleaned_data.get("poz1") or "").replace(" ", "")
+		if not pesel and "poz1" in self._zachowane:
+			return ""
 		data = sprawdz_pesel(pesel)
 		zgl = self.zgloszenie
 		if zgl is not None and zgl.data_urodzenia and data != zgl.data_urodzenia:
@@ -282,6 +304,8 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 		telefon = (self.cleaned_data.get("kontakt_alarmowy_telefon") or "")
 		for znak in " -()":
 			telefon = telefon.replace(znak, "")
+		if not telefon and "kontakt_alarmowy_telefon" in self._zachowane:
+			return ""
 		telefon_validator(telefon)
 		return telefon
 

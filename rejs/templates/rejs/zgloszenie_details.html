@@ -97,7 +97,12 @@
             <dt>Status wzroku:</dt>
             <dd>{{ zgloszenie.get_wzrok_display }}</dd>
         </div>
-        {% if zgloszenie.dane_dodatkowe %}
+        {% if zgloszenie.dane_dodatkowe.zaszyfrowane %}
+        <div class="detail-row">
+            <dt>Dane do ubezpieczenia:</dt>
+            <dd>zapisane i zaszyfrowane; widzi je tylko kapitan rejsu</dd>
+        </div>
+        {% elif zgloszenie.dane_dodatkowe %}
         <div class="detail-row">
             <dt>PESEL:</dt>
             <dd>{{ zgloszenie.dane_dodatkowe.masked_pesel }} <span class="sr-only">(widoczne tylko ostatnie cyfry)</span></dd>

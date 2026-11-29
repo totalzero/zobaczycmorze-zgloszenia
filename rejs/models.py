@@ -44,10 +44,33 @@ class DaneNiedostepne(str):
 		return obj
 
 
+class Zaszyfrowane(str):
+	"""Wartość zaszyfrowana kluczem publicznym rejsu (rejs.szyfrowanie).
+
+	Serwer sam jej nie odczyta; odszyfrowuje Dane_Dodatkowe.odszyfruj() kluczem
+	rejsu odblokowanym hasłem kapitana lub głównego administratora.
+	"""
+
+	def __new__(cls, szyfrogram):
+		obj = super().__new__(cls, "[zaszyfrowane]")
+		obj.szyfrogram = szyfrogram
+		return obj
+
+
 class EncryptedTextField(models.TextField):
+	def validate(self, value, model_instance):
+		# zaszyfrowanej wartości nie da się porównać z listą wyboru
+		if isinstance(value, Zaszyfrowane):
+			return
+		super().validate(value, model_instance)
+
 	def from_db_value(self, value, expression, connection):
 		if value is None:
 			return value
+		from .szyfrowanie import PREFIKS
+
+		if value.startswith(PREFIKS):
+			return Zaszyfrowane(value)
 		try:
 			return fernet.decrypt(value.encode()).decode()
 		except InvalidToken:
@@ -60,7 +83,7 @@ class EncryptedTextField(models.TextField):
 	def get_prep_value(self, value):
 		if value is None:
 			return value
-		if isinstance(value, DaneNiedostepne):
+		if isinstance(value, (DaneNiedostepne, Zaszyfrowane)):
 			return value.szyfrogram
 		return fernet.encrypt(str(value).encode()).decode()
 
@@ -510,10 +533,48 @@ class Dane_Dodatkowe(models.Model):
 		("kontakt_alarmowy_telefon", "telefon kontaktu alarmowego"),
 	)
 
+	# pola szyfrowane kluczem publicznym rejsu, gdy szyfrowanie jest włączone
+	POLA_SZYFROWANE = ("poz1", "poz2", "poz3", "pos4", "pos5", "pos7", "kontakt_alarmowy", "kontakt_alarmowy_telefon")
+
 	def policz_braki(self):
 		return [opis for pole, opis in self.POLA_WYMAGANE if not str(getattr(self, pole) or "").strip()]
 
+	def _aad(self, pole):
+		return f"dane:{self.zgloszenie_id}:{pole}"
+
+	@property
+	def zaszyfrowane(self):
+		return any(isinstance(getattr(self, p), Zaszyfrowane) for p in self.POLA_SZYFROWANE)
+
+	def zaszyfruj(self):
+		"""Szyfruje jawne wartości kluczem publicznym rejsu (jeśli rejs go ma)."""
+		from .szyfrowanie import zaszyfruj_dla
+
+		klucz = KluczRejsu.objects.filter(rejs_id=self.zgloszenie.rejs_id).first()
+		if klucz is None:
+			return False
+		publiczny = klucz.publiczny_bajty
+		for pole in self.POLA_SZYFROWANE:
+			v = getattr(self, pole)
+			if v and not isinstance(v, (Zaszyfrowane, DaneNiedostepne)):
+				setattr(self, pole, Zaszyfrowane(zaszyfruj_dla(publiczny, str(v).encode(), self._aad(pole))))
+		return True
+
+	def odszyfruj(self, prywatny_rejsu):
+		"""Zamienia zaszyfrowane wartości na jawne (tylko w pamięci)."""
+		from .szyfrowanie import BladSzyfrowania, odszyfruj
+
+		for pole in self.POLA_SZYFROWANE:
+			v = getattr(self, pole)
+			if isinstance(v, Zaszyfrowane):
+				try:
+					setattr(self, pole, odszyfruj(prywatny_rejsu, v.szyfrogram, self._aad(pole)).decode())
+				except BladSzyfrowania:
+					logger.error("Nie udało się odszyfrować pola %s danych %s", pole, self.pk)
+		return self
+
 	def save(self, *args, **kwargs):
+		self.zaszyfruj()
 		self.braki = self.policz_braki()
 		self.kompletne = not self.braki
 		uf = kwargs.get("update_fields")
@@ -541,10 +602,14 @@ class Dane_Dodatkowe(models.Model):
 
 	@property
 	def masked_pesel(self):
+		if isinstance(self.poz1, Zaszyfrowane):
+			return "zapisany (zaszyfrowany)"
 		return self._maskuj(self.poz1)
 
 	@property
 	def masked_dokument(self):
+		if isinstance(self.poz3, Zaszyfrowane):
+			return "zapisany (zaszyfrowany)"
 		return self._maskuj(self.poz3)
 
 
@@ -655,6 +720,10 @@ class Ustawienia(models.Model):
 	retencja_danych_dodatkowych_dni = models.PositiveIntegerField(null=True, blank=True, verbose_name="usuwanie PESEL-i i dokumentów (dni po rejsie)", help_text="Puste: z .env (domyślnie 30).")
 	retencja_zgloszen_dni = models.PositiveIntegerField(null=True, blank=True, verbose_name="anonimizacja zgłoszeń (dni po rejsie)", help_text="Puste: z .env (domyślnie 365).")
 	retencja_dziennika_dni = models.PositiveIntegerField(default=730, verbose_name="przechowywanie dziennika zdarzeń i maili (dni)")
+
+	# szyfrowanie kluczem publicznym (rejs.klucze): klucz publiczny klucza awaryjnego
+	klucz_awaryjny = models.CharField(max_length=60, blank=True, editable=False)
+	szyfrowanie_wlaczono = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="szyfrowanie kluczem publicznym włączone")
 
 	zmieniono = models.DateTimeField(auto_now=True, verbose_name="ostatnia zmiana")
 	smtp_haslo_zmienione = models.DateTimeField(null=True, blank=True, editable=False)
@@ -815,3 +884,58 @@ class Zdarzenie(models.Model):
 
 	def __str__(self):
 		return f"{self.czas:%Y-%m-%d %H:%M} {self.kto}: {self.opis[:80]}"
+
+
+# ==============================================================================
+# Klucze do szyfrowania danych wrażliwych (rejs.szyfrowanie, rejs.klucze)
+# ==============================================================================
+
+
+class KluczKonta(models.Model):
+	"""Para kluczy konta; prywatny zaszyfrowany kluczem z hasła logowania."""
+
+	uzytkownik = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="klucz_zm")
+	publiczny = models.CharField(max_length=60)
+	sol = models.CharField(max_length=40)
+	prywatny = models.CharField(max_length=120)
+	utworzono = models.DateTimeField(auto_now=True)
+
+	class Meta:
+		verbose_name = "klucz konta"
+		verbose_name_plural = "klucze kont"
+
+	@property
+	def publiczny_bajty(self):
+		import base64
+
+		return base64.b64decode(self.publiczny)
+
+
+class KluczRejsu(models.Model):
+	rejs = models.OneToOneField(Rejs, on_delete=models.CASCADE, related_name="klucz")
+	publiczny = models.CharField(max_length=60)
+	utworzono = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		verbose_name = "klucz rejsu"
+		verbose_name_plural = "klucze rejsów"
+
+	@property
+	def publiczny_bajty(self):
+		import base64
+
+		return base64.b64decode(self.publiczny)
+
+
+class DostepDoRejsu(models.Model):
+	"""Klucz prywatny rejsu zaszyfrowany dla jednego konta (puste konto: klucz awaryjny)."""
+
+	rejs = models.ForeignKey(Rejs, on_delete=models.CASCADE, related_name="dostepy")
+	uzytkownik = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="dostepy_zm")
+	klucz = models.TextField()
+	utworzono = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		verbose_name = "dostęp do danych rejsu"
+		verbose_name_plural = "dostępy do danych rejsów"
+		constraints = [models.UniqueConstraint(fields=["rejs", "uzytkownik"], name="dostep_rejs_konto")]

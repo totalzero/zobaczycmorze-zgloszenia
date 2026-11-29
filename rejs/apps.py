@@ -7,6 +7,7 @@ class RejsConfig(AppConfig):
 	verbose_name = "Zgłoszenia na rejsy"
 
 	def ready(self):
+		import rejs.klucze  # noqa: F401
 		import rejs.signals  # noqa: F401
 		from rejs import dziennik
 

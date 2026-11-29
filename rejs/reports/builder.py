@@ -6,15 +6,25 @@ TYP_DOKUMENTU_CREW_LIST = {"paszport": "Passport", "dowod-osobisty": "ID card"}
 
 
 class RaportRejsuBuilder:
-	def __init__(self, rejs, user):
+	def __init__(self, rejs, user, klucz=None):
 		self.rejs = rejs
 		self.user = user
+		# klucz prywatny rejsu (rejs.klucze.klucz_rejsu) do odszyfrowania danych
+		self.klucz = klucz
 
 	# ---------- UPRAWNIENIA ----------
 	def can_export_sensitive(self):
+		from rejs.models import KluczRejsu
 		from rejs.uprawnienia import moze_dane_wrazliwe
 
-		return moze_dane_wrazliwe(self.user, self.rejs)
+		if not moze_dane_wrazliwe(self.user, self.rejs):
+			return False
+		return self.klucz is not None or not KluczRejsu.objects.filter(rejs=self.rejs).exists()
+
+	def _jawne(self, d):
+		if d is not None and self.klucz is not None and d.zaszyfrowane:
+			d.odszyfruj(self.klucz)
+		return d
 
 	# ---------- ZAŁOGA ----------
 	def build_zaloga(self):
@@ -131,6 +141,7 @@ class RaportRejsuBuilder:
 			.select_related("zgloszenie")
 		):
 			z = d.zgloszenie
+			self._jawne(d)
 
 			rows.append({
 				"imie": z.imie,
@@ -183,7 +194,7 @@ class RaportRejsuBuilder:
 				"sex": PLEC_CREW_LIST.get(z.plec, ""),
 			}
 			if pelne:
-				d = getattr(z, "dane_dodatkowe", None)
+				d = self._jawne(getattr(z, "dane_dodatkowe", None))
 				row.update({
 					"nationality": d.pos5 if d else "",
 					"place_of_birth": d.pos4 if d else "",
