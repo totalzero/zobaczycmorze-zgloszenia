@@ -30,7 +30,9 @@ echo "Kopia bazy: $KOPIE/zm-$STAMP.sql"
 git pull --ff-only
 
 # 3. zależności, migracje, statyki
-"$VENV/bin/pip" install -q -r requirements.txt
+# bez sterownika PostgreSQL i gunicorna (na hostingu MySQL i Passenger)
+grep -v -i -E "^(psycopg|gunicorn)" requirements.txt > "$HOME/tmp/req-prod.txt"
+"$VENV/bin/pip" install -q -r "$HOME/tmp/req-prod.txt"
 "$PY" manage.py migrate --noinput
 "$PY" manage.py collectstatic --noinput -v 0
 "$PY" manage.py check --deploy || true

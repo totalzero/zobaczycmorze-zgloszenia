@@ -115,3 +115,7 @@ Zrobione (commity lokalne 5e8bb32..48310ca, bez pusha): etapy 1–6. Dziennik zd
 Próba migracji na strukturze bazy z produkcji (bez danych): migrate rejs 0029 --fake, potem migrate, konwersja do utf8mb4 — działa.
 Nie zrobione: 2FA (odłożone przez autora), szyfrowanie kluczem publicznym (etap 7, propozycja: po wdrożeniu, osobno, bo dotyczy prawdziwych danych).
 Czeka na autora: zgoda na push na GitHub i na wdrożenie produkcji; role kont operator, adbe, kapitan (i do których rejsów kapitan); retencja (cron anonimizacji wyłączony, kapitan chce zachować dane).
+
+### Wdrożenie produkcji 29.11.2026, 13:35
+Wdrożone na https://zobaczycmorze.pl/zgloszenia (commit 6f6f1d6). Kopia przed wdrożeniem: ~/kopie/przed-wdrozeniem-2026-11-29_1332 na serwerze (zrzut bazy, .env, settings.py admina, łatka z lokalnych zmian). Migracje: rejs 0029 --fake, potem 0030–0040; tabele w utf8mb4. Dane sprawdzone: 103 zgłoszenia, 191 wpłat, 45 danych dodatkowych (wszystkie się odszyfrowują), 227 płatności PayU. Cron: wyslij_maile co 5 minut. Anonimizacja NIE w cronie.
+Do zrobienia: role kont (operator, adbe, kapitan), mail testowy z panelu (Ustawienia), szyfrowanie kluczem publicznym (osobno), 2FA (później).
