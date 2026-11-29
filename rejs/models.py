@@ -424,11 +424,9 @@ class Wplata(models.Model):
 		constraints = [
 			# jedna wpłata na jedno zamówienie PayU (webhook i powrót uczestnika
 			# mogą przyjść równocześnie)
-			models.UniqueConstraint(
-				fields=["zrodlo_id"],
-				condition=models.Q(zrodlo_id__isnull=False),
-				name="unikalna_wplata_zrodlo",
-			)
+			# bez warunku: MySQL nie obsługuje indeksów warunkowych, a puste
+			# (NULL) wartości i tak się nie wykluczają
+			models.UniqueConstraint(fields=["zrodlo_id"], name="unikalna_wplata_zrodlo_id")
 		]
 
 	def __str__(self):

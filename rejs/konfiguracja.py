@@ -99,3 +99,31 @@ def payu(u=None):
 def payu_wlaczone(u=None):
 	p = payu(u)
 	return all((p.get(k) or "").strip() for k in ("CLIENT_ID", "CLIENT_SECRET", "POS_ID", "WEBHOOK_SECRET"))
+
+
+# ---------- raporty o błędach ----------
+
+from django.utils.log import AdminEmailHandler  # noqa: E402
+
+
+class MailBledowHandler(AdminEmailHandler):
+	"""Raport o błędzie 500 na adresy z Ustawień (puste: ADMINS z .env),
+	przez pocztę skonfigurowaną w panelu."""
+
+	def send_mail(self, subject, message, *args, **kwargs):
+		from django.core.mail import EmailMultiAlternatives
+
+		try:
+			u = ustawienia()
+			adresy = adresy_bledow(u)
+			if not adresy:
+				return
+			m = EmailMultiAlternatives(
+				subject=f"[Zgłoszenia] {subject}"[:250], body=message, from_email=nadawca(u), to=adresy,
+				connection=polaczenie_smtp(u),
+			)
+			if kwargs.get("html_message"):
+				m.attach_alternative(kwargs["html_message"], "text/html")
+			m.send(fail_silently=True)
+		except Exception:
+			pass

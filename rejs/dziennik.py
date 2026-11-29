@@ -96,6 +96,17 @@ def wykonawca(request=None):
 	return "uczestnik (strona)", None, ip
 
 
+@contextlib.contextmanager
+def wylaczony():
+	"""Bez zapisu do dziennika (migracje: tabela może jeszcze nie istnieć)."""
+	poprzedni = getattr(_stan, "wylaczony", False)
+	_stan.wylaczony = True
+	try:
+		yield
+	finally:
+		_stan.wylaczony = poprzedni
+
+
 def nazwa_konta(request=None):
 	return wykonawca(request)[0]
 
@@ -106,6 +117,8 @@ def zapisz(kategoria, opis, obiekt=None, zmiany=None, request=None, rejs=None, z
 	"""Dopisuje zdarzenie. Błąd zapisu dziennika nie przerywa działania aplikacji."""
 	from .models import Rejs, Zdarzenie, Zgloszenie
 
+	if getattr(_stan, "wylaczony", False):
+		return
 	try:
 		etykieta, konto, ip = wykonawca(request)
 		if kto:

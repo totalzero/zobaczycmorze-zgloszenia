@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='zgloszenie',
             name='status',
-            field=models.CharField(choices=[('QUALIFIED', 'zakfalifikowany'), ('NOT_QUALIFIED', 'nie zakfalifikowany'), ('odrzocone', 'odrzócone')], default=('NOT_QUALIFIED', 'nie zakfalifikowany'), max_length=20),
+            field=models.CharField(choices=[('QUALIFIED', 'zakfalifikowany'), ('NOT_QUALIFIED', 'nie zakfalifikowany'), ('odrzocone', 'odrzócone')], default='NOT_QUALIFIED', max_length=20),
         ),
         migrations.CreateModel(
             name='Ogloszenie',

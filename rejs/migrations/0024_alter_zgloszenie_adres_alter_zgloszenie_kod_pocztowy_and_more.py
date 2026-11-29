@@ -13,17 +13,17 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='zgloszenie',
             name='adres',
-            field=models.CharField(),
+            field=models.CharField(max_length=120),
         ),
         migrations.AlterField(
             model_name='zgloszenie',
             name='kod_pocztowy',
-            field=models.CharField(verbose_name='kod pocztowy'),
+            field=models.CharField(max_length=12, verbose_name='kod pocztowy'),
         ),
         migrations.AlterField(
             model_name='zgloszenie',
             name='miejscowosc',
-            field=models.CharField(),
+            field=models.CharField(max_length=255),
         ),
         migrations.AlterField(
             model_name='zgloszenie',

@@ -215,6 +215,21 @@ if _database_url:
 	import dj_database_url
 
 	DATABASES = {"default": dj_database_url.parse(_database_url, conn_max_age=60, conn_health_checks=True)}
+	if DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
+		# MySQL/MariaDB (cyber_Folks): pełny UTF-8 i tryb ścisły
+		DATABASES["default"].setdefault("OPTIONS", {}).update({
+			"charset": "utf8mb4",
+			"init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+		})
+		DATABASES["default"].setdefault("TEST", {}).update({"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"})
+		try:
+			import MySQLdb  # noqa: F401  (mysqlclient, jeśli zainstalowany)
+		except ImportError:
+			# PyMySQL nie wymaga kompilacji (hosting współdzielony)
+			import pymysql
+
+			pymysql.version_info = (2, 2, 7, "final", 0)
+			pymysql.install_as_MySQLdb()
 else:
 	DATABASES = {
 		"default": {
@@ -264,8 +279,15 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 # ==============================================================================
 
-STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "static"
+# Aplikacja pod podścieżką (cyber_Folks: https://zobaczycmorze.pl/zgloszenia):
+# FORCE_SCRIPT_NAME=/zgloszenia, STATIC_URL=/zgloszenia/static/,
+# STATIC_ROOT=<public_html>/zgloszenia/static (pliki serwuje serwer WWW).
+FORCE_SCRIPT_NAME = os.environ.get("FORCE_SCRIPT_NAME", "").strip() or None
+STATIC_URL = os.environ.get("STATIC_URL", "").strip() or "static/"
+STATIC_ROOT = os.environ.get("STATIC_ROOT", "").strip() or BASE_DIR / "static"
+if FORCE_SCRIPT_NAME:
+	SESSION_COOKIE_PATH = FORCE_SCRIPT_NAME
+	CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME
 
 
 # ==============================================================================
@@ -313,7 +335,7 @@ LOGGING = {
 	"handlers": {
 		"konsola": {"class": "logging.StreamHandler", "formatter": "prosty"},
 		"mail_admins": {
-			"class": "django.utils.log.AdminEmailHandler",
+			"class": "rejs.konfiguracja.MailBledowHandler",
 			"level": "ERROR",
 			"filters": ["tylko_produkcja"],
 		},

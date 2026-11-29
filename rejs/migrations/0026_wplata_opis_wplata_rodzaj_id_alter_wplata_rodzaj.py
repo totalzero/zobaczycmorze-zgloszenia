@@ -23,6 +23,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='wplata',
             name='rodzaj',
-            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'Zwrot'), ('payu', 'payu')], default=('zwrot', 'Zwrot'), max_length=7),
+            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'Zwrot'), ('payu', 'payu')], default='zwrot', max_length=7),
         ),
     ]

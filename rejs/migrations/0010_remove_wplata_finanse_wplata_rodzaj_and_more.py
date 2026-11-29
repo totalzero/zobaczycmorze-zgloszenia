@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='wplata',
             name='rodzaj',
-            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'zwrot')], default=('zwrot', 'zwrot'), max_length=7),
+            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'zwrot')], default='zwrot', max_length=7),
         ),
         migrations.AddField(
             model_name='wplata',

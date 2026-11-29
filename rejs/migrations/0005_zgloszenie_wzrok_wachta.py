@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='zgloszenie',
             name='wzrok',
-            field=models.CharField(choices=[('WIDZI', 'widzący'), ('SLEPY', 'niewidomy'), ('SLABO', 'słabo widzący')], default=('WIDZI', 'widzący'), max_length=6),
+            field=models.CharField(choices=[('WIDZI', 'widzący'), ('SLEPY', 'niewidomy'), ('SLABO', 'słabo widzący')], default='WIDZI', max_length=6),
         ),
         migrations.CreateModel(
             name='Wachta',

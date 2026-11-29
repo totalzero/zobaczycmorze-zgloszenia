@@ -471,12 +471,11 @@ class WplataAdmin(ZakresRejsowMixin, admin.ModelAdmin):
 	# wpłaty i zwroty po rejsie muszą dać się zapisać także w archiwum
 	archiwum_tylko_podglad = False
 	list_display = ("data", "zgloszenie", "rejs", "rodzaj", "kwota", "opis", "wprowadzono")
-	list_filter = (OkresWplatFilter, "rodzaj", "zgloszenie__rejs")
+	list_filter = (OkresWplatFilter, "rodzaj", "zgloszenie__rejs", ("data", admin.DateFieldListFilter))
 	search_fields = ("zgloszenie__nazwisko", "zgloszenie__imie", "zgloszenie__email", "zrodlo_id", "opis")
 	list_select_related = ("zgloszenie__rejs",)
 	readonly_fields = ("wprowadzono", "zrodlo_id")
 	autocomplete_fields = ("zgloszenie",)
-	date_hierarchy = "data"
 
 	@admin.display(description="rejs", ordering="zgloszenie__rejs")
 	def rejs(self, obj):
@@ -502,9 +501,8 @@ class PlatnoscPayUAdmin(ZakresRejsowMixin, admin.ModelAdmin):
 	"""Podgląd płatności PayU do uzgadniania z wyciągiem (tylko do odczytu)."""
 	sciezka_rejsu = "zgloszenie__rejs"
 	list_display = ("utworzona", "zgloszenie", "typ", "kwota", "status", "payu_order_id")
-	list_filter = ("status", "typ", "zgloszenie__rejs")
+	list_filter = ("status", "typ", "zgloszenie__rejs", ("utworzona", admin.DateFieldListFilter))
 	search_fields = ("payu_order_id", "zgloszenie__nazwisko")
-	date_hierarchy = "utworzona"
 	list_select_related = ("zgloszenie",)
 
 	def get_readonly_fields(self, request, obj=None):

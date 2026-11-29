@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='zgloszenie',
             name='status',
-            field=models.CharField(choices=[('QUALIFIED', 'zakfalifikowany'), ('NOT_QUALIFIED', 'nie zakfalifikowany')], default=('NOT_QUALIFIED', 'nie zakfalifikowany'), max_length=20),
+            field=models.CharField(choices=[('QUALIFIED', 'zakfalifikowany'), ('NOT_QUALIFIED', 'nie zakfalifikowany')], default='NOT_QUALIFIED', max_length=20),
         ),
         migrations.CreateModel(
             name='Finanse',

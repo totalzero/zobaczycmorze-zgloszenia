@@ -13,16 +13,16 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='zgloszenie',
             name='adres',
-            field=models.CharField(default='unknown'),
+            field=models.CharField(max_length=120, default='unknown'),
         ),
         migrations.AddField(
             model_name='zgloszenie',
             name='kod_pocztowy',
-            field=models.CharField(default='00-000', verbose_name='kod pocztowy'),
+            field=models.CharField(max_length=12, default='00-000', verbose_name='kod pocztowy'),
         ),
         migrations.AddField(
             model_name='zgloszenie',
             name='miejscowosc',
-            field=models.CharField(default='unknown'),
+            field=models.CharField(max_length=255, default='unknown'),
         ),
     ]

@@ -87,7 +87,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='wplata',
             name='rodzaj',
-            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'Zwrot')], default=('zwrot', 'Zwrot'), max_length=7),
+            field=models.CharField(choices=[('wplata', 'Wpłata'), ('zwrot', 'Zwrot')], default='zwrot', max_length=7),
         ),
         migrations.AlterField(
             model_name='zgloszenie',
@@ -107,7 +107,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='zgloszenie',
             name='status',
-            field=models.CharField(choices=[('QUALIFIED', 'Zakwalifikowany'), ('NOT_QUALIFIED', 'Niezakwalifikowany'), ('ODRZUCONE', 'Odrzucone')], default=('NOT_QUALIFIED', 'Niezakwalifikowany'), max_length=20),
+            field=models.CharField(choices=[('QUALIFIED', 'Zakwalifikowany'), ('NOT_QUALIFIED', 'Niezakwalifikowany'), ('ODRZUCONE', 'Odrzucone')], default='NOT_QUALIFIED', max_length=20),
         ),
         migrations.AlterField(
             model_name='zgloszenie',
@@ -117,14 +117,14 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='zgloszenie',
             name='wzrok',
-            field=models.CharField(choices=[('WIDZI', 'widzący'), ('NIEWIDOMY', 'niewidomy'), ('SLABO-WIDZACY', 'słabo widzący')], default=('WIDZI', 'widzący'), max_length=15, verbose_name='Status wzroku'),
+            field=models.CharField(choices=[('WIDZI', 'widzący'), ('NIEWIDOMY', 'niewidomy'), ('SLABO-WIDZACY', 'słabo widzący')], default='WIDZI', max_length=15, verbose_name='Status wzroku'),
         ),
         migrations.CreateModel(
             name='Dane_Dodatkowe',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('poz1', rejs.models.EncryptedTextField(default='12345678900', max_length=13, verbose_name='pesel')),
-                ('poz2', rejs.models.EncryptedTextField(choices=[('paszport', 'paszport'), ('dowod-osobisty', 'dowód osobisty')], default=('paszport', 'paszport'), max_length=14, verbose_name='typ dokumentu')),
+                ('poz2', rejs.models.EncryptedTextField(choices=[('paszport', 'paszport'), ('dowod-osobisty', 'dowód osobisty')], default='paszport', max_length=14, verbose_name='typ dokumentu')),
                 ('poz3', rejs.models.EncryptedTextField(default='ABC123', verbose_name='numer dokumentu')),
                 ('zgloszenie', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='dane_dodatkowe', to='rejs.zgloszenie')),
             ],

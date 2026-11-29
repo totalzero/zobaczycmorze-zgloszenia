@@ -47,6 +47,13 @@ def ustaw_role(**kwargs):
 	from django.contrib.auth.management import create_permissions
 	from django.contrib.auth.models import Group, Permission
 
+	from .dziennik import wylaczony
+
+	with wylaczony():
+		_ustaw_role(apps, create_permissions, Group, Permission)
+
+
+def _ustaw_role(apps, create_permissions, Group, Permission):
 	# uprawnienia nowych modeli mogą jeszcze nie istnieć (kolejność sygnałów)
 	for app in ("rejs", "auth"):
 		create_permissions(apps.get_app_config(app), verbosity=0)

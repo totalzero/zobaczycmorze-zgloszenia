@@ -257,7 +257,6 @@ class MailAdmin(admin.ModelAdmin):
 	list_display = ("utworzono", "adresat", "temat", "rodzaj_maila", "stan", "proby", "wyslano", "zlecil")
 	list_filter = ("status", "rodzaj", "rejs", ("utworzono", admin.DateFieldListFilter))
 	search_fields = ("adresat", "temat", "zgloszenie__nazwisko", "zlecil")
-	date_hierarchy = "utworzono"
 	list_select_related = ("zgloszenie", "rejs")
 	actions = [wyslij_teraz, wyslij_ponownie, anuluj]
 	fields = ("utworzono", "adresat", "temat", "rodzaj_maila", "stan", "proby", "ostatnia_proba", "wyslano", "ostatni_blad", "zlecil", "zgloszenie", "rejs", "tresc_txt", "podglad_html")
@@ -310,7 +309,6 @@ class ZdarzenieAdmin(admin.ModelAdmin):
 	list_display = ("czas", "kto", "kategoria", "opis_krotki", "ip")
 	list_filter = ("kategoria", "rejs", ("czas", admin.DateFieldListFilter), "kto")
 	search_fields = ("opis", "kto", "obiekt_nazwa", "obiekt_id")
-	date_hierarchy = "czas"
 	fields = ("czas", "kto", "uzytkownik", "ip", "kategoria", "opis", "obiekt_typ", "obiekt_id", "obiekt_nazwa", "rejs", "zgloszenie", "zmiany_czytelnie")
 	readonly_fields = fields
 	list_per_page = 100

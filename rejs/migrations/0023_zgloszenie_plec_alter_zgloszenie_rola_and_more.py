@@ -23,6 +23,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='zgloszenie',
             name='wzrok',
-            field=models.CharField(choices=[('WIDZI', 'widzący'), ('NIEWIDOMY', 'niewidomy'), ('SLABO-WIDZACY', 'słabo widzący'), ('lekko-slabo-widzacy', 'lekko słabo widzący'), ('bardzo-slabo-widzacy', 'bardzo słabo widzący'), ('prawie-niewidzacy', 'prawie niewidomy')], default=('WIDZI', 'widzący'), max_length=25, verbose_name='Status wzroku'),
+            field=models.CharField(choices=[('WIDZI', 'widzący'), ('NIEWIDOMY', 'niewidomy'), ('SLABO-WIDZACY', 'słabo widzący'), ('lekko-slabo-widzacy', 'lekko słabo widzący'), ('bardzo-slabo-widzacy', 'bardzo słabo widzący'), ('prawie-niewidzacy', 'prawie niewidomy')], default='WIDZI', max_length=25, verbose_name='Status wzroku'),
         ),
     ]
