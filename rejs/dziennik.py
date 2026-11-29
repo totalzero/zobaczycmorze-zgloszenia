@@ -16,6 +16,7 @@ import threading
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
+from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_save
 from django.dispatch import receiver
 
@@ -113,7 +114,7 @@ def nazwa_konta(request=None):
 
 # ---------- zapis ----------
 
-def zapisz(kategoria, opis, obiekt=None, zmiany=None, request=None, rejs=None, zgloszenie=None, kto=None):
+def zapisz(kategoria, opis, obiekt=None, zmiany=None, request=None, rejs=None, zgloszenie=None, kto=None, usuniety=False):
 	"""Dopisuje zdarzenie. Błąd zapisu dziennika nie przerywa działania aplikacji."""
 	from .models import Rejs, Zdarzenie, Zgloszenie
 
@@ -123,7 +124,7 @@ def zapisz(kategoria, opis, obiekt=None, zmiany=None, request=None, rejs=None, z
 		etykieta, konto, ip = wykonawca(request)
 		if kto:
 			etykieta = kto
-		if obiekt is not None:
+		if obiekt is not None and not usuniety:
 			if rejs is None:
 				if isinstance(obiekt, Rejs):
 					rejs = obiekt
@@ -136,21 +137,37 @@ def zapisz(kategoria, opis, obiekt=None, zmiany=None, request=None, rejs=None, z
 					zgloszenie = obiekt
 				elif getattr(obiekt, "zgloszenie_id", None):
 					zgloszenie = obiekt.zgloszenie_id
-		Zdarzenie.objects.create(
-			kategoria=kategoria,
-			kto=etykieta[:150],
-			uzytkownik=konto if konto is not None and konto.pk else None,
-			ip=ip or None,
-			opis=opis,
-			obiekt_typ=obiekt._meta.verbose_name if obiekt is not None else "",
-			obiekt_id=str(obiekt.pk) if obiekt is not None and obiekt.pk is not None else "",
-			obiekt_nazwa=str(obiekt)[:300] if obiekt is not None else "",
-			zmiany=zmiany or None,
-			rejs_id=rejs.pk if isinstance(rejs, Rejs) else rejs,
-			zgloszenie_id=zgloszenie.pk if isinstance(zgloszenie, Zgloszenie) else zgloszenie,
-		)
+		if usuniety:
+			# przy usuwaniu (także kaskadowym) wpis nie wskazuje kluczem obcym
+			# na rekordy, które za chwilę mogą zniknąć; zostaje opis i numer
+			zgloszenie = rejs = None
+		rejs_id = rejs.pk if isinstance(rejs, Rejs) else rejs
+		zgloszenie_id = zgloszenie.pk if isinstance(zgloszenie, Zgloszenie) else zgloszenie
+		if rejs_id is not None and not Rejs.objects.filter(pk=rejs_id).exists():
+			rejs_id = None
+		if zgloszenie_id is not None and not Zgloszenie.objects.filter(pk=zgloszenie_id).exists():
+			zgloszenie_id = None
+		# savepoint: błąd dziennika nie psuje transakcji, w której trwa zmiana
+		with transaction.atomic():
+			_utworz(Zdarzenie, kategoria, etykieta, konto, ip, opis, obiekt, zmiany, rejs_id, zgloszenie_id)
 	except Exception:
 		logger.exception("Nie udało się zapisać zdarzenia w dzienniku: %s", opis)
+
+
+def _utworz(Zdarzenie, kategoria, etykieta, konto, ip, opis, obiekt, zmiany, rejs_id, zgloszenie_id):
+	Zdarzenie.objects.create(
+		kategoria=kategoria,
+		kto=etykieta[:150],
+		uzytkownik=konto if konto is not None and konto.pk else None,
+		ip=ip or None,
+		opis=opis,
+		obiekt_typ=obiekt._meta.verbose_name if obiekt is not None else "",
+		obiekt_id=str(obiekt.pk) if obiekt is not None and obiekt.pk is not None else "",
+		obiekt_nazwa=str(obiekt)[:300] if obiekt is not None else "",
+		zmiany=zmiany or None,
+		rejs_id=rejs_id,
+		zgloszenie_id=zgloszenie_id,
+	)
 
 
 # ---------- automatyczne śledzenie zmian ----------
@@ -225,7 +242,7 @@ def _post_save(sender, instance, created, raw=False, update_fields=None, **kwarg
 
 
 def _post_delete(sender, instance, **kwargs):
-	zapisz("usuniecie", f"Usunięto: {instance._meta.verbose_name} „{instance}”", obiekt=instance)
+	zapisz("usuniecie", f"Usunięto: {instance._meta.verbose_name} „{instance}”", obiekt=instance, usuniety=True)
 
 
 def podlacz():

@@ -205,3 +205,14 @@ class UstawieniaPaneluTests(TestCase):
 		u.save()
 		self.assertTrue(konfiguracja.payu_wlaczone())
 		self.assertEqual(konfiguracja.payu()["WEBHOOK_SECRET"], "4")
+
+
+class DziennikUsuwanieTests(TestCase):
+	def test_usuniecie_zgloszenia_z_danymi(self):
+		rejs = utworz_rejs()
+		zgl = utworz_zgloszenie(rejs, status=Zgloszenie.STATUS_ZAKWALIFIKOWANY)
+		Dane_Dodatkowe.objects.create(zgloszenie=zgl, poz1="90051012345", poz2="paszport", poz3="AB1", pos4="G", pos5="p", pos6=rejs.do)
+		pk = zgl.pk
+		zgl.delete()
+		self.assertFalse(Zgloszenie.objects.filter(pk=pk).exists())
+		self.assertTrue(Zdarzenie.objects.filter(kategoria="usuniecie", obiekt_id=str(pk)).exists())

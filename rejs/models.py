@@ -65,6 +65,25 @@ class EncryptedTextField(models.TextField):
 		return fernet.encrypt(str(value).encode()).decode()
 
 
+class Char32UUIDField(models.UUIDField):
+	"""UUID zawsze jako char(32), także na MariaDB 10.7+ (gdzie Django użyłby
+	natywnego typu uuid i przestałby pasować do istniejących kolumn)."""
+
+	def db_type(self, connection):
+		return "char(32)"
+
+	def get_db_prep_value(self, value, connection, prepared=False):
+		value = super().get_db_prep_value(value, connection, prepared)
+		if value is not None and not isinstance(value, str):
+			value = value.hex
+		elif isinstance(value, str) and len(value) == 36:
+			value = value.replace("-", "")
+		return value
+
+	def from_db_value(self, value, expression, connection):
+		return self.to_python(value)
+
+
 class Stanowisko(models.Model):
 	"""Stanowisko na rejsie (lista edytowana w panelu), z nazwą do Crew List."""
 
@@ -281,7 +300,7 @@ class Zgloszenie(models.Model):
 		null=True,
 		blank=True,
 	)
-	token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+	token = Char32UUIDField(default=uuid.uuid4, unique=True, editable=False)
 	data_zgloszenia = models.DateTimeField(auto_now_add=True, editable=False)
 	# Wynik wysyłki maila z potwierdzeniem zgłoszenia (W2). Dopóki mail nie
 	# wyjdzie, strona zgłoszenia pokazuje link do zapisania i treść maila.

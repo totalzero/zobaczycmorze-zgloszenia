@@ -211,25 +211,24 @@ WSGI_APPLICATION = "zm_zgloszenia.wsgi.application"
 # DATABASE_URL (np. postgres://uzytkownik:haslo@localhost:5432/zobaczycmorze)
 # albo, gdy pusty, SQLite w db.sqlite3.
 _database_url = os.environ.get("DATABASE_URL", "").strip()
-if _database_url:
+if os.environ.get("DB_NAME", "").strip():
+	# osobne zmienne: hasło ze znakami specjalnymi (np. „[”) psuje DATABASE_URL
+	DATABASES = {
+		"default": {
+			"ENGINE": os.environ.get("DB_ENGINE", "django.db.backends.mysql").strip(),
+			"NAME": os.environ["DB_NAME"].strip(),
+			"USER": os.environ.get("DB_USER", "").strip(),
+			"PASSWORD": os.environ.get("DB_PASSWORD", ""),
+			"HOST": os.environ.get("DB_HOST", "localhost").strip(),
+			"PORT": os.environ.get("DB_PORT", "3306").strip(),
+			"CONN_MAX_AGE": 60,
+			"CONN_HEALTH_CHECKS": True,
+		}
+	}
+elif _database_url:
 	import dj_database_url
 
 	DATABASES = {"default": dj_database_url.parse(_database_url, conn_max_age=60, conn_health_checks=True)}
-	if DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
-		# MySQL/MariaDB (cyber_Folks): pełny UTF-8 i tryb ścisły
-		DATABASES["default"].setdefault("OPTIONS", {}).update({
-			"charset": "utf8mb4",
-			"init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-		})
-		DATABASES["default"].setdefault("TEST", {}).update({"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"})
-		try:
-			import MySQLdb  # noqa: F401  (mysqlclient, jeśli zainstalowany)
-		except ImportError:
-			# PyMySQL nie wymaga kompilacji (hosting współdzielony)
-			import pymysql
-
-			pymysql.version_info = (2, 2, 7, "final", 0)
-			pymysql.install_as_MySQLdb()
 else:
 	DATABASES = {
 		"default": {
@@ -237,6 +236,22 @@ else:
 			"NAME": BASE_DIR / "db.sqlite3",
 		}
 	}
+
+if DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
+	# MySQL/MariaDB (cyber_Folks): pełny UTF-8 i tryb ścisły
+	DATABASES["default"].setdefault("OPTIONS", {}).update({
+		"charset": "utf8mb4",
+		"init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+	})
+	DATABASES["default"].setdefault("TEST", {}).update({"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"})
+	try:
+		import MySQLdb  # noqa: F401  (mysqlclient, jeśli zainstalowany)
+	except ImportError:
+		# PyMySQL nie wymaga kompilacji (hosting współdzielony)
+		import pymysql
+
+		pymysql.version_info = (2, 2, 7, "final", 0)
+		pymysql.install_as_MySQLdb()
 
 
 # ==============================================================================
