@@ -82,13 +82,25 @@ class ObiegTests(TestCase):
 		self.assertContains(r, PESEL_OK)
 		self.assertContains(r, "Anna Kowalska")
 
-	def test_bez_sesji_z_kluczem_nie_widac(self):
+	def test_bez_klucza_w_sesji_prosi_o_haslo(self):
 		self.wlacz()
+		url = reverse("admin:rejs_dane_dodatkowe_change", args=[self.dd.pk])
+		# jak po zamknięciu przeglądarki: sesja jest, ciasteczka z kluczem nie ma
+		del self.client.cookies[sz.COOKIE]
+		r = self.client.get(url)
+		self.assertEqual(r.status_code, 302)
+		self.assertTrue(r["Location"].startswith(reverse("admin:login")))
+		self.assertNotIn("_auth_user_id", self.client.session)
+		r = self.client.post(r["Location"], {"username": "adminzm", "password": HASLO_ADMINA, "next": url}, follow=True)
+		self.assertContains(r, PESEL_OK)
+
+	def test_bez_klucza_koordynator_nie_jest_wylogowany(self):
+		self.wlacz()
+		koord = User.objects.create_user("koord", password="Koordynator-2026!", is_staff=True)
+		koord.groups.add(Group.objects.get(name="Koordynator"))
 		self.client.logout()
-		self.client.force_login(self.admin)  # logowanie bez hasła: klucz nieodblokowany
-		r = self.client.get(reverse("admin:rejs_dane_dodatkowe_change", args=[self.dd.pk]))
-		self.assertNotContains(r, PESEL_OK)
-		self.assertContains(r, "nie ma do nich klucza")
+		self.client.force_login(koord)
+		self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
 
 	def test_nowe_dane_od_razu_zaszyfrowane_i_poprawka_bez_zmian(self):
 		self.wlacz()

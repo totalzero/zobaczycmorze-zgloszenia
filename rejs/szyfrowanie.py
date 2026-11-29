@@ -156,14 +156,48 @@ def z_sesji(request):
 	return wynik
 
 
+def potrzebuje_klucza(user):
+	"""Konto, które czyta dane wrażliwe: główny administrator albo kapitan."""
+	from .uprawnienia import KAPITAN, role
+
+	return user.is_superuser or KAPITAN in role(user)
+
+
 class KluczMiddleware:
-	"""Ustawia albo kasuje ciasteczko z kluczem do sesji."""
+	"""Ustawia albo kasuje ciasteczko z kluczem do sesji. Gdy po włączeniu
+	szyfrowania konto z dostępem do danych wrażliwych jest zalogowane, ale
+	klucza w sesji nie ma (np. po zamknięciu przeglądarki), wylogowuje je i
+	prosi o hasło, żeby klucz odblokować."""
 
 	def __init__(self, get_response):
 		self.get_response = get_response
 
+	def _wymus_logowanie(self, request):
+		from django.contrib import messages
+		from django.contrib.auth import logout
+		from django.shortcuts import redirect
+		from django.urls import reverse
+		from django.utils.http import urlencode
+
+		user = getattr(request, "user", None)
+		if user is None or not user.is_authenticated or not user.is_staff:
+			return None
+		panel = reverse("admin:index")
+		wolne = (reverse("admin:login"), reverse("admin:logout"), reverse("admin:jsi18n"))
+		if not request.path.startswith(panel) or request.path.startswith(wolne):
+			return None
+		if not potrzebuje_klucza(user) or z_sesji(request) is not None:
+			return None
+		from .klucze import wlaczone
+
+		if not wlaczone():
+			return None
+		logout(request)
+		messages.info(request, "Zaloguj się ponownie, żeby odblokować dostęp do zaszyfrowanych danych.")
+		return redirect(reverse("admin:login") + "?" + urlencode({"next": request.get_full_path()}))
+
 	def __call__(self, request):
-		response = self.get_response(request)
+		response = self._wymus_logowanie(request) or self.get_response(request)
 		from django.conf import settings
 
 		k = getattr(request, "_zm_ciasteczko", None)
