@@ -131,3 +131,9 @@ Do zrobienia: role kont (operator, adbe, kapitan), mail testowy z panelu (Ustawi
   - włączenie: przycisk w Ustawieniach (tylko główny administrator) tworzy klucz awaryjny (pokazywany raz, do zapisania) i przeszyfrowuje istniejące dane, także archiwalne rejsy z sierpnia i września 2026;
   - uczestnik po zapisaniu danych widzi tylko „zapisane”; przy poprawce puste pole zostawia starą wartość.
 - Do zrobienia później: **przewodnik dla operatorów platformy**, napisany dla kogoś, kto nic nie wie o panelu: logowanie, utworzenie rejsu, przypisanie kapitana, przyjmowanie i kwalifikacja zgłoszeń, lista rezerwowa, wpisanie wpłaty ręcznej, PayU, dodanie wachty i przypisanie ludzi, ogłoszenie do uczestników, mail do wybranych, ponaglenia, Crew List i raport Excel, archiwum, zakładanie kont i role, co robić, gdy mail nie dochodzi. Krok po kroku, z nazwami przycisków dokładnie jak w panelu, osobno dla każdej roli; forma przyjazna dla VoiceOvera.
+
+### Stan 29.11.2026, 22:20: szyfrowanie wdrożone, czeka na włączenie
+Commit e65fb2d na GitHubie i na produkcji (migracja 0041, kopia ~/kopie/zm-2026-11-29_2219.sql). 233 testy. Próba generalna na kacper180 przez HTTP przeszła.
+Włącza autor (tylko on, bo trzeba hasła głównego administratora): wylogować się, zalogować jako adminzm, Ustawienia, sekcja „Szyfrowanie danych wrażliwych kluczem publicznym”, zaznaczyć potwierdzenie, „Włącz szyfrowanie”, zapisać klucz awaryjny na papierze (pokazany tylko raz). Przeszyfrowuje 45 rekordów danych dodatkowych z obu archiwalnych rejsów.
+Po włączeniu: kapitan dostaje dostęp po swoim pierwszym zalogowaniu i najbliższym zalogowaniu adminzm (albo zapisie rejsu przez adminzm). Odzyskanie po utracie hasła: manage.py changepassword, logowanie, manage.py odzyskaj_dostep <konto> z kluczem awaryjnym.
+Po potwierdzeniu, że wszystko działa: usunąć stare kopie z danymi zaszyfrowanymi Fernetem (~/kopie na produkcji, zrzuty sprzed 22:19 razem z .env z kluczem), bo omijają nowe szyfrowanie.
