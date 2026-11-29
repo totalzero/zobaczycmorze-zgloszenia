@@ -12,7 +12,9 @@ class RaportRejsuBuilder:
 
 	# ---------- UPRAWNIENIA ----------
 	def can_export_sensitive(self):
-		return self.user.has_perm("rejs.export_sensitive_data")
+		from rejs.uprawnienia import moze_dane_wrazliwe
+
+		return moze_dane_wrazliwe(self.user, self.rejs)
 
 	# ---------- ZAŁOGA ----------
 	def build_zaloga(self):
@@ -39,7 +41,7 @@ class RaportRejsuBuilder:
 				"kod pocztowy": z.kod_pocztowy,
 				"miejscowość": z.miejscowosc,
 				"status": z.get_status_display(),
-				"rola": z.get_rola_display(),
+				"stanowisko": z.nazwa_stanowiska,
 				"wachta": z.wachta.nazwa if z.wachta else "",
 				"rozmiar koszulki": z.get_rozmiar_koszulki_display(),
 				"suma wpłat": z.suma_wplat,
@@ -47,6 +49,26 @@ class RaportRejsuBuilder:
 				"uwagi": z.uwagi or "",
 			})
 
+		return rows
+
+	# ---------- FINANSE (księgowy) ----------
+	def build_finanse(self):
+		from rejs.models import opis_stanu_platnosci
+
+		rows = []
+		for z in Zgloszenie.objects.filter(rejs=self.rejs).select_related("rejs").order_by("nazwisko", "imie"):
+			suma = z.suma_wplat
+			rows.append({
+				"numer zgłoszenia": z.pk,
+				"imie": z.imie,
+				"nazwisko": z.nazwisko,
+				"email": z.email,
+				"status": z.get_status_display(),
+				"cena": z.rejs.cena,
+				"suma wpłat": suma,
+				"do zapłaty": z.rejs.cena - suma,
+				"stan płatności": opis_stanu_platnosci(suma, z.rejs.zaliczka, z.rejs.cena),
+			})
 		return rows
 
 	# ---------- WACHTY ----------
@@ -64,7 +86,7 @@ class RaportRejsuBuilder:
 				members.append({
 					"imie": z.imie,
 					"nazwisko": z.nazwisko,
-					"rola": z.get_rola_display(),
+					"rola": z.nazwa_stanowiska,
 				})
 
 			data.append({
@@ -116,43 +138,58 @@ class RaportRejsuBuilder:
 				"pesel": d.poz1,
 				"typ_dokumentu": d.poz2,
 				"dokument": d.poz3,
+				"państwo wydania": d.pos7,
+				"ważny do": d.pos6,
+				"kontakt alarmowy": d.kontakt_alarmowy,
+				"telefon kontaktu alarmowego": d.kontakt_alarmowy_telefon,
 			})
 
 		return rows
 
 	# ---------- CREW LIST ----------
+	def build_crew_list_naglowek(self):
+		r = self.rejs
+		return {
+			"ship_name": r.statek_nazwa,
+			"imo": r.statek_imo,
+			"call_sign": r.statek_sygnal,
+			"voyage": r.numer_podrozy,
+			"arrival": r.crew_list_kierunek == r.PRZYJAZD,
+			"port": r.crew_list_port or (r.koniec if r.crew_list_kierunek == r.PRZYJAZD else r.start),
+			"date": r.crew_list_data or (r.do if r.crew_list_kierunek == r.PRZYJAZD else r.od),
+			"flag": r.statek_bandera,
+			"last_port": r.crew_list_ostatni_port,
+		}
+
 	def build_crew_list(self):
-		"""Crew List. Miejsce urodzenia, obywatelstwo i dane dokumentu tylko
-		z uprawnieniem export_sensitive_data (K4)."""
+		"""Crew List (IMO FAL Form 5). Obywatelstwo, miejsce urodzenia i dane
+		dokumentu tylko dla kapitana rejsu i głównego administratora (K4)."""
 		rows = []
 		pelne = self.can_export_sensitive()
 
 		qs = (
 			Zgloszenie.objects
-			.filter(
-				rejs=self.rejs,
-				status=Zgloszenie.STATUS_ZAKWALIFIKOWANY
-			)
-			.select_related("dane_dodatkowe", "wachta")
-			.order_by("nazwisko", "imie")
+			.filter(rejs=self.rejs, status=Zgloszenie.STATUS_ZAKWALIFIKOWANY, zanonimizowano__isnull=True)
+			.select_related("dane_dodatkowe", "stanowisko")
+			.order_by("stanowisko__kolejnosc", "nazwisko", "imie")
 		)
 
 		for z in qs:
 			row = {
 				"family_name": z.nazwisko,
 				"given_names": z.imie,
-				"age": z.wiek_w_dniu(self.rejs.od),
+				"rank": z.stanowisko.nazwa_en if z.stanowisko_id else "",
 				"date_of_birth": z.data_urodzenia,
-				"rank": z.get_rola_display(),
 				"sex": PLEC_CREW_LIST.get(z.plec, ""),
 			}
 			if pelne:
 				d = getattr(z, "dane_dodatkowe", None)
 				row.update({
-					"place_of_birth": d.pos4 if d else "",
 					"nationality": d.pos5 if d else "",
+					"place_of_birth": d.pos4 if d else "",
 					"document_type": TYP_DOKUMENTU_CREW_LIST.get(d.poz2, d.poz2) if d else "",
 					"document_number": d.poz3 if d else "",
+					"issuing_state": d.pos7 if d else "",
 					"document_expiry": d.pos6 if d else "",
 				})
 			rows.append(row)

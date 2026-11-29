@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Mail do wybranych osób</h1>
+<p>Adresatów: {{ adresaci|length }}. Maile trafią do kolejki i wyjdą w ciągu kilku minut. Każdy dostanie wiadomość ze swoimi danymi w miejscu zmiennych.</p>
+<details>
+  <summary>Lista adresatów</summary>
+  <ul>{% for z in adresaci %}<li>{{ z.imie }} {{ z.nazwisko }}, {{ z.rejs.nazwa }} ({{ z.get_status_display }})</li>{% endfor %}</ul>
+</details>
+<form method="post">
+  {% csrf_token %}
+  {% for pk in zaznaczone %}<input type="hidden" name="_selected_action" value="{{ pk }}">{% endfor %}
+  <input type="hidden" name="action" value="mail_do_wybranych">
+  {{ form.as_p }}
+  {% if podglad %}
+  <section aria-labelledby="podglad-tytul" style="border:1px solid #ccc; padding:1em; margin:1em 0;">
+    <h2 id="podglad-tytul">Podgląd dla pierwszej osoby</h2>
+    <p><strong>Temat:</strong> {{ podglad.0 }}</p>
+    <pre style="white-space: pre-wrap">{{ podglad.1 }}</pre>
+  </section>
+  {% endif %}
+  <p>
+    <button type="submit" name="podglad" value="1">Pokaż podgląd</button>
+    <button type="submit" name="wyslij" value="1" class="default">Wyślij do {{ adresaci|length }} osób</button>
+  </p>
+</form>
+{% endblock %}

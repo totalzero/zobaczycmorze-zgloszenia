@@ -1,0 +1,19 @@
+{% extends "rejs/base.html" %}
+
+{% block title %}Rezygnacja z rejsu - {{ zgloszenie.rejs.nazwa }} - Zobaczyć Morze{% endblock %}
+
+{% block nav %}
+<a href="{{ zgloszenie.get_absolute_url }}">&larr; Powrót do zgłoszenia</a>
+{% endblock %}
+
+{% block content %}
+<h1>Rezygnacja z rejsu {{ zgloszenie.rejs.nazwa }}</h1>
+<p>Czy na pewno chcesz zrezygnować z udziału w rejsie {{ zgloszenie.rejs.nazwa }} ({{ zgloszenie.rejs.od|date:"j E Y" }} – {{ zgloszenie.rejs.do|date:"j E Y" }})?</p>
+<p>Po rezygnacji zgłoszenia nie da się przywrócić przez stronę. O zwrocie wpłat ({{ zgloszenie.suma_wplat }} zł) zdecydujemy zgodnie z zasadami z maila potwierdzającego zgłoszenie.</p>
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="potwierdzam" value="tak">
+    <button type="submit" class="button button-primary">Tak, rezygnuję z udziału</button>
+</form>
+<p><a href="{{ zgloszenie.get_absolute_url }}">Nie, wróć do zgłoszenia</a></p>
+{% endblock %}

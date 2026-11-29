@@ -2,6 +2,7 @@ import datetime
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 
 NIEBEZPIECZNE_POCZATKI = ("=", "+", "-", "@", "\t", "\r", "\n", "|", "%")
@@ -54,7 +55,7 @@ class ExcelExporter:
 			wpisz(ws.cell(row=row, column=1), f"Wachta: {w['nazwa']}")
 			ws.cell(row=row, column=1).font = Font(bold=True)
 			row += 1
-			for col, val in enumerate(["Imię", "Nazwisko", "Rola"], start=1):
+			for col, val in enumerate(["Imię", "Nazwisko", "Stanowisko"], start=1):
 				ws.cell(row=row, column=col, value=val).font = Font(bold=True)
 			row += 1
 			for c in w["czlonkowie"]:
@@ -76,95 +77,98 @@ class ExcelExporter:
 		ws = self.wb.create_sheet("Dane wrażliwe")
 		self._tabela(ws, rows)
 
-	# ---------- CREW LIST ----------
-	def add_crew_list(self, rows):
+	# ---------- CREW LIST (IMO FAL Form 5) ----------
+	def add_crew_list(self, rows, naglowek=None):
 		ws = self.wb.create_sheet("Crew List")
+		naglowek = naglowek or {}
 
 		thin = Side(style="thin")
 		border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-		def style_cell(cell, bold=False, center=False, wrap=False):
+		def styl(cell, bold=False, center=False, wrap=True):
 			cell.border = border
 			cell.font = Font(bold=bold)
-			cell.alignment = Alignment(
-				horizontal="center" if center else "left",
-				vertical="center",
-				wrap_text=wrap
-			)
-
-		widths = {
-			"A": 4,
-			"B": 18,
-			"C": 18,
-			"D": 6,
-			"E": 14,
-			"F": 20,
-			"G": 16,
-			"H": 20,
-			"I": 18,
-			"J": 20,
-			"K": 14,
-			"L": 6,
-		}
-		for col, w in widths.items():
-			ws.column_dimensions[col].width = w
-
-		ws.merge_cells("E1:G1")
-		ws["E1"] = "CREW LIST"
-		ws["E1"].font = Font(bold=True)
-		ws["E1"].alignment = Alignment(horizontal="center")
-
-		ws["L2"] = "Page No."
-		ws["L3"] = 1
+			cell.alignment = Alignment(horizontal="center" if center else "left", vertical="center", wrap_text=wrap)
 
 		kolumny = [
 			("No.", None),
 			("Family name", "family_name"),
 			("Given names", "given_names"),
-			("Age", "age"),
+			("Rank or rating", "rank"),
+			("Nationality", "nationality"),
 			("Date of birth", "date_of_birth"),
 			("Place of birth", "place_of_birth"),
-			("Nationality", "nationality"),
-			("Capacity or rank", "rank"),
-			("Type of identity document", "document_type"),
+			("Gender", "sex"),
+			("Nature of identity document", "document_type"),
 			("Number of identity document", "document_number"),
+			("Issuing State of identity document", "issuing_state"),
 			("Expiry date of identity document", "document_expiry"),
-			("Sex", "sex"),
 		]
+		zawsze = {"family_name", "given_names", "rank", "date_of_birth", "sex"}
 		# kolumny wrażliwe są tylko wtedy, gdy builder je dostarczył
 		klucze = set(rows[0].keys()) if rows else set()
-		kolumny = [(n, k) for n, k in kolumny if k is None or k in klucze or k in (
-			"family_name", "given_names", "age", "date_of_birth", "rank", "sex")]
+		kolumny = [(n, k) for n, k in kolumny if k is None or k in zawsze or k in klucze]
+		ostatnia = get_column_letter(len(kolumny))
+
+		szerokosci = {"No.": 5, "Gender": 8}
+		for col, (nazwa, _) in enumerate(kolumny, start=1):
+			ws.column_dimensions[get_column_letter(col)].width = szerokosci.get(nazwa, 18)
+
+		ws.merge_cells(f"A1:{ostatnia}1")
+		ws["A1"] = "CREW LIST"
+		ws["A1"].font = Font(bold=True, size=14)
+		ws["A1"].alignment = Alignment(horizontal="center")
+
+		def data(d):
+			return d.strftime("%d.%m.%Y") if hasattr(d, "strftime") else (d or "")
+
+		przyjazd = naglowek.get("arrival")
+		pola = [
+			(2, "1.1 Name of ship", naglowek.get("ship_name", ""), "1.2 IMO number", naglowek.get("imo", "")),
+			(3, "1.3 Call sign", naglowek.get("call_sign", ""), "1.4 Voyage number", naglowek.get("voyage", "")),
+			(4, "Arrival / Departure", "Arrival" if przyjazd else "Departure", "", ""),
+			(5, "2. Port of arrival/departure", naglowek.get("port", ""), "3. Date of arrival/departure", data(naglowek.get("date"))),
+			(6, "4. Flag State of ship", naglowek.get("flag", ""), "5. Last port of call", naglowek.get("last_port", "")),
+		]
+		for wiersz, et1, w1, et2, w2 in pola:
+			ws.cell(row=wiersz, column=1, value=et1).font = Font(bold=True)
+			ws.merge_cells(start_row=wiersz, start_column=1, end_row=wiersz, end_column=2)
+			wpisz(ws.cell(row=wiersz, column=3), w1)
+			ws.merge_cells(start_row=wiersz, start_column=3, end_row=wiersz, end_column=5)
+			if et2:
+				ws.cell(row=wiersz, column=6, value=et2).font = Font(bold=True)
+				ws.merge_cells(start_row=wiersz, start_column=6, end_row=wiersz, end_column=7)
+				wpisz(ws.cell(row=wiersz, column=8), w2)
 
 		start_row = 8
 		for col, (header, _) in enumerate(kolumny, start=1):
-			cell = ws.cell(row=start_row, column=col)
-			cell.value = header
-			style_cell(cell, bold=True, center=True, wrap=True)
+			cell = ws.cell(row=start_row, column=col, value=header)
+			styl(cell, bold=True, center=True)
+		ws.row_dimensions[start_row].height = 45
 
 		data_row = start_row + 1
-		centrowane = {"No.", "Age", "Sex"}
-
 		for idx, r in enumerate(rows, start=1):
 			for col, (header, klucz) in enumerate(kolumny, start=1):
-				if klucz is None:
-					val = idx
-				else:
-					val = r.get(klucz, "")
-					if hasattr(val, "strftime"):
-						val = val.strftime("%d.%m.%Y")
+				val = idx if klucz is None else r.get(klucz, "")
+				if hasattr(val, "strftime"):
+					val = val.strftime("%d.%m.%Y")
 				cell = ws.cell(row=data_row, column=col)
 				wpisz(cell, val)
-				style_cell(cell, center=header in centrowane)
-
+				styl(cell, center=header in ("No.", "Gender"))
 			data_row += 1
 
-		max_col = len(kolumny)
-		for row in ws.iter_rows(
-			min_row=start_row,
-			max_row=data_row - 1,
-			min_col=1,
-			max_col=max_col
-		):
-			for cell in row:
-				cell.border = border
+		podpis = data_row + 2
+		ws.cell(row=podpis, column=1, value="14. Date and signature by master, authorized agent or officer").font = Font(bold=True)
+		ws.merge_cells(start_row=podpis, start_column=1, end_row=podpis, end_column=5)
+		ws.cell(row=podpis + 2, column=1, value="Date: ....................")
+		ws.cell(row=podpis + 2, column=6, value="Signature: ..............................")
+
+		# wydruk: poziomo, na szerokość strony, nagłówek tabeli na każdej
+		# stronie, numer strony w stopce
+		ws.page_setup.orientation = "landscape"
+		ws.page_setup.fitToWidth = 1
+		ws.page_setup.fitToHeight = 0
+		ws.sheet_properties.pageSetUpPr.fitToPage = True
+		ws.print_title_rows = f"{start_row}:{start_row}"
+		ws.oddFooter.right.text = "Page &P of &N"
+		ws.oddHeader.center.text = "IMO FAL Form 5 – Crew List"

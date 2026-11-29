@@ -35,6 +35,18 @@
                     <dt>Pełna cena:</dt>
                     <dd>{{ rejs.cena }} zł</dd>
                 </div>
+                {% if rejs.termin_zapisow %}
+                <div class="detail-row">
+                    <dt>Zapisy do:</dt>
+                    <dd><time datetime="{{ rejs.termin_zapisow|date:'Y-m-d' }}">{{ rejs.termin_zapisow|date:'j E Y' }}</time></dd>
+                </div>
+                {% endif %}
+                {% if rejs.limit_miejsc %}
+                <div class="detail-row">
+                    <dt>Wolne miejsca:</dt>
+                    <dd>{% if rejs.wolne_miejsca %}{{ rejs.wolne_miejsca }}{% else %}brak, zapisy na listę rezerwową{% endif %}</dd>
+                </div>
+                {% endif %}
             </dl>
 
             {% if rejs.opis %}

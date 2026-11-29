@@ -678,7 +678,10 @@ class AdminTest(TestCase):
         """Test czy admin rejsu ma inline'y."""
         site = AdminSite()
         admin = RejsyAdmin(Rejs, site)
-        self.assertEqual(len(admin.inlines), 3)
+        from django.test import RequestFactory
+        req = RequestFactory().get("/admin/")
+        req.user = User.objects.create_superuser("adm-inl", "x@example.com", "x")
+        self.assertEqual(len(admin.get_inlines(req, None)), 3)
 
     def test_zgloszenie_admin_has_readonly_fields(self):
         """Test czy admin zgłoszenia ma pola tylko do odczytu."""

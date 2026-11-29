@@ -14,8 +14,12 @@ def generate_rejs_report(rejs, user):
 	filename = f"raport_rejsu_{nazwa}_{localdate():%Y-%m-%d}.xlsx"
 
 	# ---------- BUILDER ----------
-	zaloga = builder.build_zaloga()
-	wachty = builder.build_wachty()
+	from rejs.uprawnienia import tylko_ksiegowy
+
+	# księgowy: tylko wpłaty (bez danych o zdrowiu, adresów i Crew List)
+	tylko_finanse = tylko_ksiegowy(user)
+	zaloga = builder.build_zaloga() if not tylko_finanse else builder.build_finanse()
+	wachty = builder.build_wachty() if not tylko_finanse else None
 	wplaty = builder.build_wplaty()
 	dane_wrazliwe = builder.build_dane_wrazliwe()
 	crew_list = builder.build_crew_list()
@@ -35,8 +39,8 @@ def generate_rejs_report(rejs, user):
 	if dane_wrazliwe:
 		exporter.add_dane_wrazliwe(dane_wrazliwe)
 
-	if crew_list:
-		exporter.add_crew_list(crew_list)
+	if crew_list is not None and not tylko_finanse:
+		exporter.add_crew_list(crew_list, builder.build_crew_list_naglowek())
 
 	# ---------- RESPONSE ----------
 	response = HttpResponse(

@@ -127,10 +127,17 @@ class DaneWrazliweTests(TestCase):
 		)
 		return wb, tekst
 
-	def test_tylko_podglad_nie_pobiera_raportu(self):
+	def test_tylko_podglad_raport_bez_danych_wrazliwych(self):
 		self.konto("view_rejs")
-		response = self.raport()
-		self.assertNotEqual(response.get("Content-Type"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		wb, tekst = self.arkusze(self.raport())
+		self.assertNotIn("Dane wrażliwe", wb.sheetnames)
+		self.assertNotIn(PESEL, tekst)
+
+	def test_uprawnienie_export_nie_wystarcza(self):
+		# dane wrażliwe tylko kapitan rejsu i główny administrator (plan 20.11)
+		self.konto("view_rejs", "change_rejs", "export_sensitive_data")
+		wb, tekst = self.arkusze(self.raport())
+		self.assertNotIn(PESEL, tekst)
 
 	def test_bez_uprawnienia_raport_bez_dokumentow(self):
 		self.konto("view_rejs", "change_rejs")
@@ -144,8 +151,17 @@ class DaneWrazliweTests(TestCase):
 		self.assertNotIn("Gdańsk", tekst)
 		self.assertNotIn("Number of identity document", tekst)
 
-	def test_z_uprawnieniem_pelny_raport(self):
-		self.konto("view_rejs", "change_rejs", "export_sensitive_data")
+	def kapitan(self):
+		from django.contrib.auth.models import Group
+		from rejs.uprawnienia import KAPITAN
+		u = User.objects.create_user("kapitan", "k@example.com", "haslo-123-abc", is_staff=True)
+		u.groups.add(Group.objects.get(name=KAPITAN))
+		self.rejs.kapitanowie.add(u)
+		self.client.force_login(u)
+		return u
+
+	def test_kapitan_rejsu_pelny_raport(self):
+		self.kapitan()
 		wb, tekst = self.arkusze(self.raport())
 		self.assertIn("Dane wrażliwe", wb.sheetnames)
 		self.assertIn(PASZPORT, tekst)
@@ -166,8 +182,8 @@ class DaneWrazliweTests(TestCase):
 		self.assertNotIn(PESEL, html)
 		self.assertNotIn(PASZPORT, html)
 
-	def test_szczegoly_z_uprawnieniem_pelne(self):
-		self.konto("view_dane_dodatkowe", "change_dane_dodatkowe", "export_sensitive_data")
+	def test_szczegoly_kapitan_pelne(self):
+		self.kapitan()
 		d = self.zgl.dane_dodatkowe
 		html = self.client.get(f"/admin/rejs/dane_dodatkowe/{d.pk}/change/").content.decode()
 		self.assertIn(PESEL, html)

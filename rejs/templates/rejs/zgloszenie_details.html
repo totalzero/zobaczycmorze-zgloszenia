@@ -35,9 +35,24 @@
     <strong>Status zgłoszenia:</strong> {{ zgloszenie.get_status_display }}
 </div>
 
+{% if po_rejsie %}
+<div class="form-instructions">
+    <p><strong>Rejs zakończył się {{ zgloszenie.rejs.do|date:"j E Y" }}.</strong> Ta strona pozostaje do wglądu. W sprawie rozliczeń napisz do fundacji: <a href="mailto:{{ fundacja.email_fundacji }}">{{ fundacja.email_fundacji }}</a>.</p>
+</div>
+{% elif zgloszenie.status == 'Rezerwowa' %}
+<div class="form-instructions">
+    <p><strong>Jesteś na liście rezerwowej.</strong> Wszystkie miejsca są obecnie zajęte. Jeśli zwolni się miejsce, odezwiemy się do Ciebie. Nie musisz teraz nic wpłacać.</p>
+</div>
+{% elif zgloszenie.status == 'Rezygnacja' %}
+<div class="form-instructions">
+    <p><strong>Zrezygnowałeś lub zrezygnowałaś z udziału{% if zgloszenie.data_rezygnacji %} ({{ zgloszenie.data_rezygnacji|date:"j E Y" }}){% endif %}.</strong> O zwrocie wpłat skontaktujemy się z Tobą.</p>
+</div>
+{% endif %}
+
 {% if brak_danych_dodatkowych %}
 <div class="form-instructions">
-    <p><strong>Zostałeś zakwalifikowany lub zakwalifikowana na rejs.</strong> Prosimy o uzupełnienie danych potrzebnych do ubezpieczenia i listy załogi (PESEL, dokument tożsamości).</p>
+    <p><strong>Zostałeś zakwalifikowany lub zakwalifikowana na rejs.</strong> Prosimy o uzupełnienie danych potrzebnych do ubezpieczenia i listy załogi.</p>
+    {% if braki_crew_list %}<p>Brakuje: {{ braki_crew_list|join:"; " }}.</p>{% endif %}
     <p><a class="button button-primary" href="{% url 'dane_dodatkowe_form' zgloszenie.token %}">Uzupełnij dane do ubezpieczenia</a></p>
 </div>
 {% endif %}
@@ -93,7 +108,7 @@
         </div>
         {% endif %}
     </dl>
-    {% if zgloszenie.dane_dodatkowe and zgloszenie.status == 'Zakwalifikowany' %}
+    {% if zgloszenie.dane_dodatkowe and zgloszenie.status == 'Zakwalifikowany' and not po_rejsie %}
     <p><a href="{% url 'dane_dodatkowe_form' zgloszenie.token %}">Popraw dane do ubezpieczenia</a></p>
     {% endif %}
 </section>
@@ -125,7 +140,7 @@
         </div>
     </dl>
 
-    {% if payu_wlaczone and zgloszenie.status != 'Odrzucone' %}
+    {% if payu_wlaczone and not po_rejsie and zgloszenie.status != 'Odrzucone' and zgloszenie.status != 'Rezygnacja' and zgloszenie.status != 'Rezerwowa' %}
     {% if suma < zgloszenie.rejs.zaliczka %}
     <form method="post" action="{% url 'zaplac' zgloszenie.token 'zaliczka' %}" class="platnosc-form">
         {% csrf_token %}
@@ -149,7 +164,7 @@
             {% if czlonek.id != zgloszenie.id %}
             <div class="detail-row">
                 <dt>{{ czlonek.imie }} {{ czlonek.nazwisko }}:</dt>
-                <dd>{{ czlonek.get_rola_display }}</dd>
+                <dd>{{ czlonek.nazwa_stanowiska }}</dd>
             </div>
             {% endif %}
         {% endfor %}
@@ -200,6 +215,14 @@
     <p class="no-results">Brak ogłoszeń dla tego rejsu.</p>
     {% endif %}
 </section>
+
+{% if mozna_zrezygnowac %}
+<section class="content-section" aria-labelledby="section-resign">
+    <h2 id="section-resign">Rezygnacja z udziału</h2>
+    <p>Jeśli nie możesz popłynąć, daj nam znać jak najwcześniej, żeby miejsce mogła zająć osoba z listy rezerwowej.</p>
+    <p><a href="{% url 'rezygnacja' zgloszenie.token %}">Zrezygnuj z udziału w rejsie</a></p>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

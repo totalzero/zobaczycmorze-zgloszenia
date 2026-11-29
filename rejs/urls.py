@@ -19,7 +19,8 @@ urlpatterns = [
 		"zgloszenie/<uuid:token>/dane_dodatkowe",
 		views.dane_dodatkowe_form,
 		name='dane_dodatkowe_form'
-	)
+	),
+	path("zgloszenie/<uuid:token>/rezygnacja/", views.rezygnacja, name="rezygnacja"),
 ]
 
 urlpatterns += [

@@ -8,6 +8,7 @@ from django.utils.timezone import localdate
 
 from .forms import Dane_DodatkoweForm, ZgloszenieForm
 from .models import Rejs, Zgloszenie
+from .dziennik import zapisz
 from .signals import kontekst_potwierdzenia
 
 logger = logging.getLogger(__name__)
@@ -23,16 +24,13 @@ SESJA_FOKUS_MAIL = "fokus_mail_niewyslany"
 
 def index(request):
 	dzis = localdate()
-	rejsy = Rejs.objects.filter(
-		aktywna_rekrutacja=True,
-		od__gte=dzis,
-	).order_by("od")
+	rejsy = [r for r in Rejs.objects.filter(aktywna_rekrutacja=True, od__gte=dzis).order_by("od") if r.zapisy_otwarte]
 	return render(request, "rejs/index.html", {"rejsy": rejsy})
 
 
 def zgloszenie_utworz(request, rejs_id):
 	rejs = get_object_or_404(Rejs, id=rejs_id)
-	if not rejs.aktywna_rekrutacja or rejs.od < localdate():
+	if not rejs.zapisy_otwarte:
 		return redirect("index")
 	if request.method == "POST":
 		form = ZgloszenieForm(request.POST, initial={"rejs": rejs})
@@ -45,6 +43,10 @@ def zgloszenie_utworz(request, rejs_id):
 			zgl.data_zgod = timezone.now()
 			try:
 				with transaction.atomic():
+					# blokada rejsu: dwa równoczesne zgłoszenia nie przekroczą limitu
+					rejs = Rejs.objects.select_for_update().get(pk=rejs.pk)
+					if rejs.limit_miejsc is not None and rejs.zajete_miejsca() >= rejs.limit_miejsc:
+						zgl.status = Zgloszenie.STATUS_REZERWOWA
 					zgl.save()
 			except IntegrityError:
 				# równoczesne wysłanie dwóch identycznych zgłoszeń (D10)
@@ -73,6 +75,9 @@ def zgloszenie_utworz(request, rejs_id):
 
 def dane_dodatkowe_form(request, token):
 	zgloszenie = get_object_or_404(Zgloszenie, token=token)
+	if zgloszenie.rejs.archiwalny:
+		messages.info(request, "Rejs się zakończył, danych nie trzeba już uzupełniać.")
+		return redirect(zgloszenie.get_absolute_url())
 	if zgloszenie.status != Zgloszenie.STATUS_ZAKWALIFIKOWANY:
 		# dane do ubezpieczenia zbieramy tylko od zakwalifikowanych (W1)
 		messages.info(request, "Dane do ubezpieczenia uzupełnisz po zakwalifikowaniu na rejs.")
@@ -100,13 +105,18 @@ def dane_dodatkowe_form(request, token):
 
 def zgloszenie_details(request, token):
 	zgloszenie = get_object_or_404(Zgloszenie, token=token)
+	po_rejsie = zgloszenie.rejs.archiwalny
 	brak_danych = (
 		zgloszenie.status == Zgloszenie.STATUS_ZAKWALIFIKOWANY
-		and not hasattr(zgloszenie, "dane_dodatkowe")
+		and not po_rejsie
+		and zgloszenie.brakujace_dane_crew_list()
 	)
 	kontekst = {
 		"zgloszenie": zgloszenie,
 		"brak_danych_dodatkowych": brak_danych,
+		"braki_crew_list": zgloszenie.brakujace_dane_crew_list() if brak_danych else [],
+		"po_rejsie": po_rejsie,
+		"mozna_zrezygnowac": mozna_zrezygnowac(zgloszenie),
 	}
 	fokus_mail = request.session.pop(SESJA_FOKUS_MAIL, None) == str(token)
 	if not zgloszenie.mail_potwierdzenia_wyslany and not zgloszenie.zanonimizowano:
@@ -119,3 +129,30 @@ def zgloszenie_details(request, token):
 
 def polityka_prywatnosci(request):
 	return render(request, "rejs/polityka_prywatnosci.html")
+
+
+def mozna_zrezygnowac(zgl):
+	return (
+		not zgl.zanonimizowano
+		and zgl.status not in Zgloszenie.STATUSY_NIEAKTYWNE
+		and zgl.rejs.od >= localdate()
+	)
+
+
+def rezygnacja(request, token):
+	"""Uczestnik rezygnuje z rejsu ze swojego linku (z potwierdzeniem)."""
+	zgloszenie = get_object_or_404(Zgloszenie, token=token)
+	if not mozna_zrezygnowac(zgloszenie):
+		messages.info(request, "Tego zgłoszenia nie można już wycofać przez stronę. Napisz do fundacji.")
+		return redirect(zgloszenie.get_absolute_url())
+	if request.method == "POST" and request.POST.get("potwierdzam") == "tak":
+		poprzedni = zgloszenie.get_status_display()
+		zgloszenie.status = Zgloszenie.STATUS_REZYGNACJA
+		zgloszenie.data_rezygnacji = timezone.now()
+		zgloszenie.wachta = None
+		with transaction.atomic():
+			zgloszenie.save()
+		zapisz("uczestnik", f"Uczestnik zrezygnował z rejsu przez stronę zgłoszenia (poprzedni status: {poprzedni})", obiekt=zgloszenie, request=request)
+		messages.success(request, "Twoja rezygnacja została zapisana. Potwierdzenie wysłaliśmy mailem.")
+		return redirect(zgloszenie.get_absolute_url())
+	return render(request, "rejs/rezygnacja.html", {"zgloszenie": zgloszenie})

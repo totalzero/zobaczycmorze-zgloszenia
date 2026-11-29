@@ -65,7 +65,32 @@ class EncryptedTextField(models.TextField):
 		return fernet.encrypt(str(value).encode()).decode()
 
 
+class Stanowisko(models.Model):
+	"""Stanowisko na rejsie (lista edytowana w panelu), z nazwą do Crew List."""
+
+	nazwa = models.CharField(max_length=100, unique=True, verbose_name="nazwa")
+	nazwa_en = models.CharField(max_length=100, verbose_name="nazwa angielska (Crew List)", help_text="Np. Master, Chief Officer, Trainee.")
+	kolejnosc = models.PositiveIntegerField(default=100, verbose_name="kolejność na liście")
+	domyslne = models.BooleanField(default=False, verbose_name="domyślne dla nowych zgłoszeń")
+
+	class Meta:
+		verbose_name = "Stanowisko"
+		verbose_name_plural = "Stanowiska na rejsie"
+		ordering = ["kolejnosc", "nazwa"]
+
+	def __str__(self):
+		return self.nazwa
+
+	@classmethod
+	def domyslne_id(cls):
+		obj = cls.objects.filter(domyslne=True).first() or cls.objects.order_by("-kolejnosc").first()
+		return obj.pk if obj else None
+
+
 class Rejs(models.Model):
+	PRZYJAZD = "arrival"
+	WYJAZD = "departure"
+
 	nazwa = models.CharField(max_length=200, null=False, blank=False)
 	od = models.DateField(null=False, blank=False, verbose_name="data od")
 	do = models.DateField(null=False, blank=False, verbose_name="data do")
@@ -79,9 +104,54 @@ class Rejs(models.Model):
 	zaliczka = models.DecimalField(default=500, max_digits=10, decimal_places=2)
 	opis = models.TextField(default="tutaj opis rejsu", blank=False, null=False)
 	aktywna_rekrutacja = models.BooleanField(default=True, verbose_name="aktywna rekrutacja")
+	limit_miejsc = models.PositiveIntegerField(null=True, blank=True, verbose_name="limit miejsc", help_text="Puste: bez limitu. Po zapełnieniu nowe zgłoszenia trafiają na listę rezerwową.")
+	termin_zapisow = models.DateField(null=True, blank=True, verbose_name="termin zapisów", help_text="Ostatni dzień przyjmowania zgłoszeń. Puste: do dnia rozpoczęcia rejsu.")
+	kapitanowie = models.ManyToManyField(
+		settings.AUTH_USER_MODEL, blank=True, related_name="rejsy_kapitana", verbose_name="kapitan (konta w panelu)",
+		help_text="Konta z rolą Kapitan, które widzą ten rejs, jego załogę i dane do Crew List.",
+	)
+
+	# nagłówek Crew List (IMO FAL Form 5)
+	statek_nazwa = models.CharField(max_length=100, blank=True, verbose_name="nazwa statku")
+	statek_imo = models.CharField(max_length=20, blank=True, verbose_name="numer IMO")
+	statek_sygnal = models.CharField(max_length=20, blank=True, verbose_name="sygnał wywoławczy (call sign)")
+	statek_bandera = models.CharField(max_length=60, blank=True, verbose_name="bandera (państwo)")
+	numer_podrozy = models.CharField(max_length=40, blank=True, verbose_name="numer podróży (voyage number)")
+	crew_list_kierunek = models.CharField(
+		max_length=10, choices=[(WYJAZD, "wyjście z portu (departure)"), (PRZYJAZD, "wejście do portu (arrival)")],
+		default=WYJAZD, verbose_name="Crew List: przyjście czy wyjście",
+	)
+	crew_list_port = models.CharField(max_length=100, blank=True, verbose_name="Crew List: port", help_text="Puste: port początkowy rejsu.")
+	crew_list_data = models.DateField(null=True, blank=True, verbose_name="Crew List: data", help_text="Puste: data rozpoczęcia rejsu.")
+	crew_list_ostatni_port = models.CharField(max_length=100, blank=True, verbose_name="Crew List: ostatni port zawinięcia")
 
 	def __str__(self) -> str:
 		return self.nazwa
+
+	@property
+	def archiwalny(self):
+		"""Rejs po dacie zakończenia trafia do archiwum (tylko podgląd)."""
+		return self.do < timezone.localdate()
+
+	@property
+	def ostatni_dzien_zapisow(self):
+		return min(self.termin_zapisow, self.od) if self.termin_zapisow else self.od
+
+	@property
+	def zapisy_otwarte(self):
+		dzis = timezone.localdate()
+		if not self.aktywna_rekrutacja or self.od < dzis:
+			return False
+		return not (self.termin_zapisow and self.termin_zapisow < dzis)
+
+	def zajete_miejsca(self):
+		return self.zgloszenia.filter(status__in=Zgloszenie.STATUSY_ZAJMUJACE_MIEJSCE, zanonimizowano__isnull=True).count()
+
+	@property
+	def wolne_miejsca(self):
+		if self.limit_miejsc is None:
+			return None
+		return max(self.limit_miejsc - self.zajete_miejsca(), 0)
 
 	@property
 	def reszta_do_zaplaty(self):
@@ -100,6 +170,15 @@ class Rejs(models.Model):
 		verbose_name_plural = "Rejsy"
 
 
+class RejsArchiwalny(Rejs):
+	"""Rejsy po dacie zakończenia (osobna sekcja panelu, tylko podgląd)."""
+
+	class Meta:
+		proxy = True
+		verbose_name = "Rejs archiwalny"
+		verbose_name_plural = "Archiwum rejsów"
+
+
 class Wachta(models.Model):
 	rejs = models.ForeignKey(Rejs, on_delete=models.CASCADE, related_name="wachty")
 	nazwa = models.CharField(max_length=200)
@@ -116,11 +195,17 @@ class Zgloszenie(models.Model):
 	STATUS_ZAKWALIFIKOWANY = "Zakwalifikowany"
 	STATUS_NIEZAKWALIFIKOWANY = "Niezakwalifikowany"
 	STATUS_ODRZUCONE = "Odrzucone"
+	STATUS_REZERWOWA = "Rezerwowa"
+	STATUS_REZYGNACJA = "Rezygnacja"
 	statusy = [
 		(STATUS_NIEZAKWALIFIKOWANY, "Niezakwalifikowany"),
 		(STATUS_ZAKWALIFIKOWANY, "Zakwalifikowany"),
+		(STATUS_REZERWOWA, "Lista rezerwowa"),
+		(STATUS_REZYGNACJA, "Rezygnacja"),
 		(STATUS_ODRZUCONE, "Odrzucone"),
 	]
+	STATUSY_ZAJMUJACE_MIEJSCE = (STATUS_NIEZAKWALIFIKOWANY, STATUS_ZAKWALIFIKOWANY)
+	STATUSY_NIEAKTYWNE = (STATUS_ODRZUCONE, STATUS_REZYGNACJA)
 	wzrok_statusy = [
 		("WIDZI", "widzący"),
 		("NIEWIDOMY", "niewidomy"),
@@ -129,7 +214,6 @@ class Zgloszenie(models.Model):
 		("bardzo-slabo-widzacy", "bardzo słabo widzący"),
 		("prawie-niewidzacy", "prawie niewidomy"),
 	]
-	role_pola = [("ZALOGANT", "załogant"), ("OFICER-WACHTY", "oficer wachty"), ("starszy-oficer", "starszy oficer")]
 	rozmiary_koszulek = [
 		("XS", "XS"),
 		("S", "S"),
@@ -183,7 +267,11 @@ class Zgloszenie(models.Model):
 		choices=wzrok_statusy,
 		verbose_name="Status wzroku",
 	)
-	rola = models.CharField(max_length=25, default="ZALOGANT", choices=role_pola)
+	stanowisko = models.ForeignKey(
+		Stanowisko, on_delete=models.PROTECT, null=True, blank=True, related_name="zgloszenia",
+		default=Stanowisko.domyslne_id, verbose_name="stanowisko na rejsie",
+	)
+	data_rezygnacji = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="data rezygnacji")
 	# PROTECT: usunięcie rejsu nie może skasować zgłoszeń z historią wpłat (W13)
 	rejs = models.ForeignKey(Rejs, on_delete=models.PROTECT, related_name="zgloszenia")
 	wachta = models.ForeignKey(
@@ -204,6 +292,25 @@ class Zgloszenie(models.Model):
 		null=True, blank=True, editable=False,
 		verbose_name="ostatnia próba wysłania potwierdzenia",
 	)
+
+	@property
+	def nazwa_stanowiska(self):
+		return self.stanowisko.nazwa if self.stanowisko_id else ""
+
+	@property
+	def stan_platnosci(self):
+		"""Stan płatności tekstem (lista w panelu, raporty)."""
+		return opis_stanu_platnosci(self.suma_wplat, self.rejs.zaliczka, self.rejs.cena)
+
+	def brakujace_dane_crew_list(self):
+		"""Czego brakuje do Crew List i ubezpieczenia (bez odczytu szyfrowanych pól)."""
+		d = getattr(self, "dane_dodatkowe", None)
+		if d is None:
+			return ["PESEL, dokument tożsamości, miejsce urodzenia, obywatelstwo, kontakt alarmowy"]
+		braki = list(d.braki or [])
+		if d.pos6 and d.pos6 < self.rejs.do:
+			braki.append(f"ważny dokument (obecny traci ważność {d.pos6:%d.%m.%Y}, przed końcem rejsu)")
+		return braki
 
 	def wiek_w_dniu(self, dzien) -> int:
 		born = self.data_urodzenia
@@ -281,13 +388,26 @@ class Zgloszenie(models.Model):
 
 
 
+def opis_stanu_platnosci(suma, zaliczka, cena):
+	if suma <= 0:
+		return "brak wpłat"
+	if suma < zaliczka:
+		return "zaliczka niepełna"
+	if suma < cena:
+		return "zaliczka wpłacona"
+	if suma == cena:
+		return "opłacone w całości"
+	return "nadpłata"
+
+
 class Wplata(models.Model):
 	RODZAJ_PAYU = "payu"
 	rodzaje = [("wplata", "Wpłata"), ("zwrot", "Zwrot"), ("payu", "payu")]
 	kwota = models.DecimalField(
 		default=0, blank=False, null=False, max_digits=10, decimal_places=2
 	)
-	data = models.DateTimeField(auto_now_add=True)
+	data = models.DateTimeField(default=timezone.now, verbose_name="data wpłaty", help_text="Data przelewu lub wpłaty (domyślnie teraz).")
+	wprowadzono = models.DateTimeField(auto_now_add=True, null=True, verbose_name="wprowadzono do systemu")
 	rodzaj = models.CharField(max_length=7, default="wplata", choices=rodzaje)
 	opis = models.CharField(max_length=255, blank=True, null=True)
 	zrodlo_id = models.CharField(null=True, blank=True, max_length=255, editable=False)
@@ -359,6 +479,30 @@ class Dane_Dodatkowe(models.Model):
 	pos4 = EncryptedTextField(null=False, blank=False, verbose_name="miejsce urodzenia", default="", max_length=100)
 	pos5 = EncryptedTextField(null=False, blank=False, default="", verbose_name="obywatelstwo", max_length=50)
 	pos6 = models.DateField(verbose_name="data ważności dokumentu", max_length=10, null=False, blank=False)
+	pos7 = EncryptedTextField(blank=True, default="", verbose_name="państwo wydania dokumentu", max_length=60)
+	kontakt_alarmowy = EncryptedTextField(blank=True, default="", verbose_name="kontakt alarmowy: imię i nazwisko", max_length=120)
+	kontakt_alarmowy_telefon = EncryptedTextField(blank=True, default="", verbose_name="kontakt alarmowy: telefon", max_length=20)
+	# lista brakujących pól liczona przy zapisie, żeby kompletność dało się
+	# sprawdzić bez odszyfrowywania danych
+	braki = models.JSONField(default=list, blank=True, editable=False)
+	kompletne = models.BooleanField(default=False, editable=False, verbose_name="komplet danych")
+
+	POLA_WYMAGANE = (
+		("poz1", "PESEL"), ("poz2", "typ dokumentu"), ("poz3", "numer dokumentu"), ("pos4", "miejsce urodzenia"),
+		("pos5", "obywatelstwo"), ("pos7", "państwo wydania dokumentu"), ("kontakt_alarmowy", "kontakt alarmowy"),
+		("kontakt_alarmowy_telefon", "telefon kontaktu alarmowego"),
+	)
+
+	def policz_braki(self):
+		return [opis for pole, opis in self.POLA_WYMAGANE if not str(getattr(self, pole) or "").strip()]
+
+	def save(self, *args, **kwargs):
+		self.braki = self.policz_braki()
+		self.kompletne = not self.braki
+		uf = kwargs.get("update_fields")
+		if uf is not None:
+			kwargs["update_fields"] = list(set(uf) | {"braki", "kompletne"})
+		super().save(*args, **kwargs)
 
 	class Meta:
 		verbose_name = "dane dodatkowe"

@@ -11,3 +11,9 @@ class RejsConfig(AppConfig):
 		from rejs import dziennik
 
 		dziennik.podlacz()
+
+		from django.db.models.signals import post_migrate
+
+		from rejs.uprawnienia import ustaw_role
+
+		post_migrate.connect(lambda sender, **kw: ustaw_role() if sender.name == "rejs" else None, weak=False, dispatch_uid="rejs-role")

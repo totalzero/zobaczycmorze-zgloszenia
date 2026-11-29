@@ -17,14 +17,16 @@ SZABLON_POTWIERDZENIA = SzablonMaila.ZGLOSZENIE_UTWORZONE
 def kontekst_potwierdzenia(zgl):
 	"""Treść maila z potwierdzeniem do pokazania na stronie zgłoszenia, gdy
 	mail nie wyszedł (ta sama co w mailu, żeby się nie rozjechała)."""
-	temat, tekst = poczta.przygotuj(SZABLON_POTWIERDZENIA, poczta.zmienne_zgloszenia(zgl))
+	kod = SzablonMaila.LISTA_REZERWOWA if zgl.status == Zgloszenie.STATUS_REZERWOWA else SZABLON_POTWIERDZENIA
+	temat, tekst = poczta.przygotuj(kod, poczta.zmienne_zgloszenia(zgl))
 	return {"zgl": zgl, "rejs": zgl.rejs, "link": link_zgloszenia(zgl), "temat": temat, "tresc_html": poczta.tekst_na_html(tekst)}
 
 
 def wyslij_potwierdzenie_zgloszenia(zgl):
 	"""Zapisuje i od razu wysyła mail z potwierdzeniem; wynik trafia do
 	zgłoszenia (rejs.poczta.wyslij_mail). Zwraca True przy sukcesie."""
-	mail = poczta.wyslij_do_zgloszenia(SZABLON_POTWIERDZENIA, zgl, natychmiast=False)
+	kod = SzablonMaila.LISTA_REZERWOWA if zgl.status == Zgloszenie.STATUS_REZERWOWA else SZABLON_POTWIERDZENIA
+	mail = poczta.wyslij_do_zgloszenia(kod, zgl, natychmiast=False)
 	ok = poczta.wyslij_mail(mail)
 	zgl.refresh_from_db(fields=["mail_potwierdzenia_wyslany", "mail_potwierdzenia_proba"])
 	return ok
@@ -44,6 +46,8 @@ def zgloszenie_pre_save(sender, instance, **kwargs):
 MAILE_STATUSU = {
 	Zgloszenie.STATUS_ZAKWALIFIKOWANY: SzablonMaila.ZAKWALIFIKOWANY,
 	Zgloszenie.STATUS_ODRZUCONE: SzablonMaila.ODRZUCONY,
+	Zgloszenie.STATUS_REZERWOWA: SzablonMaila.LISTA_REZERWOWA,
+	Zgloszenie.STATUS_REZYGNACJA: SzablonMaila.REZYGNACJA,
 }
 
 
@@ -52,7 +56,9 @@ def zgloszenie_post_save(sender, instance, created, raw=False, **kwargs):
 	if raw:
 		return
 	if created:
-		mail = poczta.wyslij_do_zgloszenia(SZABLON_POTWIERDZENIA, instance, natychmiast=False)
+		# zgłoszenie ponad limit miejsc: zamiast prośby o zaliczkę informacja o liście rezerwowej
+		kod = SzablonMaila.LISTA_REZERWOWA if instance.status == Zgloszenie.STATUS_REZERWOWA else SZABLON_POTWIERDZENIA
+		mail = poczta.wyslij_do_zgloszenia(kod, instance, natychmiast=False)
 		po_zapisie(lambda: poczta.wyslij_mail(mail))
 		return
 

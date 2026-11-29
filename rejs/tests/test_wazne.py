@@ -32,6 +32,9 @@ def dane_dd(**pola):
 		"pos6": (date.today() + timedelta(days=800)).strftime("%d.%m.%Y"),
 		"pos4": "Gdańsk",
 		"pos5": "polskie",
+		"pos7": "Polska",
+		"kontakt_alarmowy": "Anna Kowalska (żona)",
+		"kontakt_alarmowy_telefon": "+48 600 100 200",
 	}
 	dane.update(pola)
 	return {k: v for k, v in dane.items() if v is not None}
@@ -337,7 +340,7 @@ class PanelTests(TestCase):
 
 	def test_fieldset_zgloszenia_zawiera_uwagi_i_adres(self):
 		html = self.client.get(f"/admin/rejs/zgloszenie/{self.zgl.pk}/change/").content.decode()
-		for pole in ("id_uwagi", "id_adres", "id_data_urodzenia", "id_rola", "id_rozmiar_koszulki"):
+		for pole in ("id_uwagi", "id_adres", "id_data_urodzenia", "id_stanowisko", "id_rozmiar_koszulki"):
 			self.assertIn(pole, html)
 
 	def test_usuniecie_chronione(self):

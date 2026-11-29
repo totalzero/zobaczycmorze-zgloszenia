@@ -220,8 +220,11 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 			"poz2",
 			"poz3",
 			"pos6",
+			"pos7",
 			"pos4",
 			"pos5",
+			"kontakt_alarmowy",
+			"kontakt_alarmowy_telefon",
 		]
 		labels = {
 			"poz1": "PESEL",
@@ -229,6 +232,9 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 			"poz3": "Numer dokumentu",
 			"pos4": "Miejsce urodzenia",
 			"pos5": "Obywatelstwo",
+			"pos7": "Państwo wydania dokumentu",
+			"kontakt_alarmowy": "Kontakt alarmowy: imię i nazwisko",
+			"kontakt_alarmowy_telefon": "Kontakt alarmowy: numer telefonu",
 		}
 		help_texts = {
 			"poz1": "11 cyfr",
@@ -236,6 +242,9 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 			"poz3": "Numer dokumentu, który oddasz przy zaokrętowaniu",
 			"pos4": "Miejscowość urodzenia zgodnie z dokumentem",
 			"pos5": "Np. polskie",
+			"pos7": "Np. Polska",
+			"kontakt_alarmowy": "Osoba, którą powiadomimy w razie wypadku, np. Anna Kowalska (żona)",
+			"kontakt_alarmowy_telefon": "Od 9 do 15 cyfr, np. 123456789 lub +48123456789",
 		}
 		widgets = {
 			"poz1": forms.TextInput(attrs={"inputmode": "numeric", "maxlength": "11", "autocomplete": "off"}),
@@ -243,12 +252,19 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 			"poz3": forms.TextInput(attrs={"autocomplete": "off", "maxlength": "30"}),
 			"pos4": forms.TextInput(attrs={"maxlength": "100"}),
 			"pos5": forms.TextInput(attrs={"maxlength": "50"}),
+			"pos7": forms.TextInput(attrs={"maxlength": "60", "autocomplete": "country-name"}),
+			"kontakt_alarmowy": forms.TextInput(attrs={"maxlength": "120"}),
+			"kontakt_alarmowy_telefon": forms.TextInput(attrs={"autocomplete": "off", "inputmode": "tel", "maxlength": "20"}),
 		}
 
 	def __init__(self, *args, zgloszenie=None, **kwargs):
 		self.zgloszenie = zgloszenie
 		super().__init__(*args, **kwargs)
 		self.fields["poz2"].choices = [PUSTA_OPCJA] + list(Dane_Dodatkowe.typ_dokumentu)
+		for pole in ("pos7", "kontakt_alarmowy", "kontakt_alarmowy_telefon"):
+			self.fields[pole].required = True
+		if not self.initial.get("pos7"):
+			self.initial["pos7"] = "Polska"
 		self._ustaw_aria()
 
 	def clean_poz1(self):
@@ -261,6 +277,13 @@ class Dane_DodatkoweForm(DostepnyFormularzMixin, forms.ModelForm):
 				f"({zgl.data_urodzenia:%d.%m.%Y}). Sprawdź numer albo napisz do fundacji."
 			)
 		return pesel
+
+	def clean_kontakt_alarmowy_telefon(self):
+		telefon = (self.cleaned_data.get("kontakt_alarmowy_telefon") or "")
+		for znak in " -()":
+			telefon = telefon.replace(znak, "")
+		telefon_validator(telefon)
+		return telefon
 
 	def clean_poz3(self):
 		return (self.cleaned_data.get("poz3") or "").strip().upper()

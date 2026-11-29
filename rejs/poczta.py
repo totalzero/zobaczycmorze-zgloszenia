@@ -114,7 +114,7 @@ def zmienne_zgloszenia(zgl, u=None):
 		"id_zgloszenia": str(zgl.pk),
 		"link": link_zgloszenia(zgl),
 		"status": zgl.get_status_display(),
-		"stanowisko": zgl.nazwa_stanowiska if hasattr(zgl, "nazwa_stanowiska") else zgl.get_rola_display(),
+		"stanowisko": zgl.nazwa_stanowiska,
 		"suma_wplat": kwota(suma),
 		"do_zaplaty": kwota(max(cena - suma, 0)),
 		"brakujaca_zaliczka": kwota(max(zgl.rejs.zaliczka - suma, 0)),
@@ -227,7 +227,7 @@ def wyslij_mail(mail, polaczenie=None):
 		mail.status, mail.proby, mail.wyslano = Mail.WYSLANY, mail.proby + 1, teraz
 		logger.info("Wysłano mail %s (%s)", mail.pk, mail.rodzaj)
 		ok = True
-	if mail.rodzaj == "zgloszenie_utworzone" and mail.zgloszenie_id:
+	if mail.rodzaj in ("zgloszenie_utworzone", "lista_rezerwowa") and mail.zgloszenie_id:
 		pola = {"mail_potwierdzenia_proba": teraz}
 		if ok:
 			pola["mail_potwierdzenia_wyslany"] = True
