@@ -119,3 +119,15 @@ Czeka na autora: zgoda na push na GitHub i na wdrożenie produkcji; role kont op
 ### Wdrożenie produkcji 29.11.2026, 13:35
 Wdrożone na https://zobaczycmorze.pl/zgloszenia (commit 6f6f1d6). Kopia przed wdrożeniem: ~/kopie/przed-wdrozeniem-2026-11-29_1332 na serwerze (zrzut bazy, .env, settings.py admina, łatka z lokalnych zmian). Migracje: rejs 0029 --fake, potem 0030–0040; tabele w utf8mb4. Dane sprawdzone: 103 zgłoszenia, 191 wpłat, 45 danych dodatkowych (wszystkie się odszyfrowują), 227 płatności PayU. Cron: wyslij_maile co 5 minut. Anonimizacja NIE w cronie.
 Do zrobienia: role kont (operator, adbe, kapitan), mail testowy z panelu (Ustawienia), szyfrowanie kluczem publicznym (osobno), 2FA (później).
+
+### 29.11.2026 wieczór: po rolach kont
+- Panel Ustawień: puste pola pokazują wartości z .env (wdrożone, e886836).
+- Na produkcji usunięte konta operator, adbe, kapitan (zostało adminzm); nowe konta autor zakłada już z rolami. Kopia bazy sprzed usunięcia: ~/kopie/zm-2026-11-29_2207.sql.
+- Etap 7, szyfrowanie kluczem publicznym (robione teraz):
+  - każdy rejs ma parę kluczy X25519; serwer zna tylko klucz publiczny i nim szyfruje PESEL, dokumenty, obywatelstwo, miejsce urodzenia i kontakt alarmowy (każde pole osobno, AES-GCM, powiązane z rekordem i polem);
+  - klucz prywatny rejsu jest zaszyfrowany osobno dla: głównego administratora, kapitanów tego rejsu i klucza awaryjnego (do wydruku i sejfu);
+  - każde konto ma własną parę kluczy, a jej prywatna część jest zaszyfrowana hasłem logowania (scrypt); po zalogowaniu klucz leży w sesji zaszyfrowany kluczem z osobnego ciasteczka; serwer sam niczego nie odszyfruje;
+  - zmiana własnego hasła zachowuje dostęp; reset hasła przez kogoś innego kasuje dostęp tego konta, a główny administrator nadaje go ponownie (automatycznie przy swoim zalogowaniu albo przy zapisie rejsu);
+  - włączenie: przycisk w Ustawieniach (tylko główny administrator) tworzy klucz awaryjny (pokazywany raz, do zapisania) i przeszyfrowuje istniejące dane, także archiwalne rejsy z sierpnia i września 2026;
+  - uczestnik po zapisaniu danych widzi tylko „zapisane”; przy poprawce puste pole zostawia starą wartość.
+- Do zrobienia później: **przewodnik dla operatorów platformy**, napisany dla kogoś, kto nic nie wie o panelu: logowanie, utworzenie rejsu, przypisanie kapitana, przyjmowanie i kwalifikacja zgłoszeń, lista rezerwowa, wpisanie wpłaty ręcznej, PayU, dodanie wachty i przypisanie ludzi, ogłoszenie do uczestników, mail do wybranych, ponaglenia, Crew List i raport Excel, archiwum, zakładanie kont i role, co robić, gdy mail nie dochodzi. Krok po kroku, z nazwami przycisków dokładnie jak w panelu, osobno dla każdej roli; forma przyjazna dla VoiceOvera.
