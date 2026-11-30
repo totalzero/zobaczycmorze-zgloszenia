@@ -138,3 +138,6 @@ Włącza autor (tylko on, bo trzeba hasła głównego administratora): wylogowa�
 Po włączeniu: kapitan dostaje dostęp po swoim pierwszym zalogowaniu i najbliższym zalogowaniu adminzm (albo zapisie rejsu przez adminzm). Odzyskanie po utracie hasła: manage.py changepassword, logowanie, manage.py odzyskaj_dostep <konto> z kluczem awaryjnym.
 30.11, 00:32: wdrożony wariant B (feb4c68): gdy ty albo kapitan jesteście zalogowani bez klucza w sesji, panel wylogowuje i prosi o hasło. Rola „dane wrażliwe wszystkich rejsów” nie zamówiona.
 Po potwierdzeniu, że wszystko działa: usunąć stare kopie z danymi zaszyfrowanymi Fernetem (~/kopie na produkcji, zrzuty sprzed 22:19 razem z .env z kluczem), bo omijają nowe szyfrowanie.
+
+### 30.11.2026, 01:10
+Autor włączył szyfrowanie, działa. Dodana rola Operator (54f4c4c): podgląd wszystkich rejsów, zgłoszeń, wacht i wpłat, bez edycji i bez danych dodatkowych. Księgowy: wpłaty z edycją (bez zmian). Kapitan: swoje rejsy i dane wrażliwe swojej załogi (bez zmian). Stare kopie Fernet w ~/kopie czekają na zgodę na usunięcie.
