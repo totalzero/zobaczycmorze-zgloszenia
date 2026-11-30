@@ -143,3 +143,7 @@ Po potwierdzeniu, że wszystko działa: usunąć stare kopie z danymi zaszyfrowa
 Autor włączył szyfrowanie, działa. Dodana rola Operator (54f4c4c): podgląd wszystkich rejsów, zgłoszeń, wacht i wpłat, bez edycji i bez danych dodatkowych. Księgowy: wpłaty z edycją (bez zmian). Kapitan: swoje rejsy i dane wrażliwe swojej załogi (bez zmian). Stare kopie Fernet w ~/kopie czekają na zgodę na usunięcie.
 
 30.11: kapitan zakłada rejsy (zostaje ich kapitanem) i zmienia wszystkie pola swoich rejsów poza listą kapitanów.
+
+### Punkt powrotu (30.11.2026, praca przerwana na prośbę autora)
+Produkcja na af93975: szyfrowanie włączone i sprawdzone przez autora, role Administrator, Koordynator, Księgowy (edytuje wpłaty), Operator (sam podgląd; autor NIE chce na razie przycinać mu adresu i danych o zdrowiu), Kapitan (zakłada rejsy, zostaje ich kapitanem, zmienia swoje rejsy poza listą kapitanów), Podgląd archiwum. Konta: tylko adminzm; resztę autor zakłada sam i sam ustawia hasła (wymogu długości haseł nie chce). Stare kopie Fernet z ~/kopie usunięte 30.11 01:27; zostały zrzuty 0110 i 0123 (już z nowym szyfrowaniem).
+Następne kroki do wyboru: przewodnik dla operatorów (opis wyżej, sekcja „29.11.2026 wieczór”), 2FA dla głównego administratora, ewentualnie rola z dostępem do danych wrażliwych wszystkich rejsów (nie zamówiona).
