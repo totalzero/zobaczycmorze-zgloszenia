@@ -141,3 +141,5 @@ Po potwierdzeniu, że wszystko działa: usunąć stare kopie z danymi zaszyfrowa
 
 ### 30.11.2026, 01:10
 Autor włączył szyfrowanie, działa. Dodana rola Operator (54f4c4c): podgląd wszystkich rejsów, zgłoszeń, wacht i wpłat, bez edycji i bez danych dodatkowych. Księgowy: wpłaty z edycją (bez zmian). Kapitan: swoje rejsy i dane wrażliwe swojej załogi (bez zmian). Stare kopie Fernet w ~/kopie czekają na zgodę na usunięcie.
+
+30.11: kapitan zakłada rejsy (zostaje ich kapitanem) i zmienia wszystkie pola swoich rejsów poza listą kapitanów.
