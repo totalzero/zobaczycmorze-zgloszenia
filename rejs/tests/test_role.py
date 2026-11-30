@@ -95,6 +95,31 @@ class RoleTests(TestCase):
 		self.assertNotIn("Crew List", wb.sheetnames)
 		self.assertNotIn("Wachty", wb.sheetnames)
 
+	def test_operator_tylko_podglad(self):
+		o = konto("oper", uprawnienia.OPERATOR)
+		self.client.force_login(o)
+		html = self.client.get(reverse("admin:rejs_zgloszenie_changelist") + "?okres=wszystkie").content.decode()
+		self.assertIn(f"/admin/rejs/zgloszenie/{self.zgl_a.pk}/change/", html)
+		self.assertIn(f"/admin/rejs/zgloszenie/{self.zgl_b.pk}/change/", html)
+		r = self.client.get(reverse("admin:rejs_zgloszenie_change", args=[self.zgl_a.pk]))
+		self.assertEqual(r.status_code, 200)
+		self.assertNotContains(r, 'name="_save"')
+		self.assertNotContains(r, PESEL)
+		w = Wplata.objects.create(zgloszenie=self.zgl_a, kwota=Decimal("100"))
+		self.assertEqual(self.client.get(reverse("admin:rejs_wplata_changelist")).status_code, 200)
+		r = self.client.get(reverse("admin:rejs_wplata_change", args=[w.pk]))
+		self.assertNotContains(r, 'name="_save"')
+		self.assertEqual(self.client.post(reverse("admin:rejs_wplata_change", args=[w.pk]), {"kwota": "999"}).status_code, 403)
+		self.assertEqual(self.client.get(reverse("admin:rejs_wplata_add")).status_code, 403)
+		self.assertEqual(self.client.get(reverse("admin:rejs_dane_dodatkowe_change", args=[self.zgl_a.dane_dodatkowe.pk])).status_code, 403)
+		self.assertEqual(self.client.get(reverse("admin:rejs_dane_dodatkowe_changelist")).status_code, 403)
+
+	def test_ksiegowy_edytuje_wplaty(self):
+		k = konto("ksieg", uprawnienia.KSIEGOWY)
+		self.client.force_login(k)
+		self.assertEqual(self.client.get(reverse("admin:rejs_wplata_add")).status_code, 200)
+		self.assertEqual(self.client.get(reverse("admin:rejs_dane_dodatkowe_changelist")).status_code, 403)
+
 	def test_archiwum(self):
 		k = konto("koord", uprawnienia.KOORDYNATOR)
 		self.client.force_login(k)

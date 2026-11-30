@@ -4,6 +4,8 @@ Role to grupy Django, zakładane i uzgadniane po każdej migracji (ustaw_role):
 - Administrator: wszystko, ustawienia, konta, dziennik, maile, archiwum;
 - Koordynator: rejsy, zgłoszenia, statusy, wachty, ogłoszenia, szablony maili;
 - Księgowy: wpłaty i płatności PayU, bez danych wrażliwych i o zdrowiu;
+- Operator: podgląd wszystkich rejsów, uczestników, wacht i wpłat, bez
+  edycji i bez danych wrażliwych;
 - Kapitan: tylko swoje rejsy (pole „kapitan” przy rejsie), podgląd załogi,
   nagłówek Crew List i dane wrażliwe swojej załogi;
 - Podgląd archiwum: podgląd zakończonych rejsów.
@@ -16,8 +18,9 @@ ADMINISTRATOR = "Administrator"
 KOORDYNATOR = "Koordynator"
 KSIEGOWY = "Księgowy"
 KAPITAN = "Kapitan"
+OPERATOR = "Operator"
 PODGLAD_ARCHIWUM = "Podgląd archiwum"
-ROLE = (ADMINISTRATOR, KOORDYNATOR, KSIEGOWY, KAPITAN, PODGLAD_ARCHIWUM)
+ROLE = (ADMINISTRATOR, KOORDYNATOR, KSIEGOWY, OPERATOR, KAPITAN, PODGLAD_ARCHIWUM)
 
 _V, _A, _C, _D = "view", "add", "change", "delete"
 UPRAWNIENIA_ROL = {
@@ -33,6 +36,9 @@ UPRAWNIENIA_ROL = {
 		"szablonmaila": (_V, _C),
 	},
 	KSIEGOWY: {"rejs": (_V,), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wplata": (_V, _A, _C), "platnoscpayu": (_V,)},
+	OPERATOR: {
+		"rejs": (_V,), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "wplata": (_V,), "platnoscpayu": (_V,),
+	},
 	KAPITAN: {
 		"rejs": (_V, _C), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,),
 		"dane_dodatkowe": (_V,),
@@ -90,7 +96,7 @@ def jest_administratorem(user):
 
 def widzi_wszystkie_rejsy(user):
 	# konto bez żadnej roli (uprawnienia nadane ręcznie) widzi wszystkie rejsy
-	return ma_role(user, ADMINISTRATOR, KOORDYNATOR, KSIEGOWY) or not (role(user) & set(ROLE))
+	return ma_role(user, ADMINISTRATOR, KOORDYNATOR, KSIEGOWY, OPERATOR) or not (role(user) & set(ROLE))
 
 
 def tylko_ksiegowy(user):
