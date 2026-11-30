@@ -586,6 +586,10 @@ class RejsAdminBazowy(ZakresRejsowMixin, admin.ModelAdmin):
 		super().save_related(request, form, formsets, change)
 		from . import klucze
 
+		if not change and uprawnienia.KAPITAN in uprawnienia.role(request.user):
+			# kapitan, który zakłada rejs, zostaje jego kapitanem
+			form.instance.kapitanowie.add(request.user)
+
 		if not klucze.wlaczone():
 			return
 		rejs = form.instance
@@ -653,7 +657,9 @@ class RejsAdminBazowy(ZakresRejsowMixin, admin.ModelAdmin):
 	def get_readonly_fields(self, request, obj=None):
 		ro = ["podsumowanie"]
 		if not uprawnienia.ma_role(request.user, uprawnienia.ADMINISTRATOR, uprawnienia.KOORDYNATOR) and not uprawnienia.widzi_wszystkie_rejsy(request.user):
-			# kapitan: zmienia tylko dane statku do Crew List
+			if uprawnienia.KAPITAN in uprawnienia.role(request.user) and (obj is None or obj.kapitanowie.filter(pk=request.user.pk).exists()):
+				# kapitan zakłada i zmienia swoje rejsy, ale nie listę kapitanów
+				return ro + ["kapitanowie"]
 			ro += [f.name for f in Rejs._meta.fields if f.name not in POLA_CREW_LIST and f.name != "id"] + ["kapitanowie"]
 		elif not uprawnienia.jest_administratorem(request.user) and not request.user.has_perm("rejs.change_rejs"):
 			ro += ["kapitanowie"]

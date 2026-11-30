@@ -6,8 +6,9 @@ Role to grupy Django, zakładane i uzgadniane po każdej migracji (ustaw_role):
 - Księgowy: wpłaty i płatności PayU, bez danych wrażliwych i o zdrowiu;
 - Operator: podgląd wszystkich rejsów, uczestników, wacht i wpłat, bez
   edycji i bez danych wrażliwych;
-- Kapitan: tylko swoje rejsy (pole „kapitan” przy rejsie), podgląd załogi,
-  nagłówek Crew List i dane wrażliwe swojej załogi;
+- Kapitan: tylko swoje rejsy (pole „kapitan” przy rejsie); zakłada rejsy
+  (zostaje ich kapitanem) i zmienia swoje, podgląd załogi, dane wrażliwe
+  swojej załogi;
 - Podgląd archiwum: podgląd zakończonych rejsów.
 Dane wrażliwe (PESEL, dokumenty) widzi tylko kapitan swojego rejsu i
 superużytkownik (główny administrator).
@@ -40,7 +41,7 @@ UPRAWNIENIA_ROL = {
 		"rejs": (_V,), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "wplata": (_V,), "platnoscpayu": (_V,),
 	},
 	KAPITAN: {
-		"rejs": (_V, _C), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,),
+		"rejs": (_V, _A, _C), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,),
 		"dane_dodatkowe": (_V,),
 	},
 	PODGLAD_ARCHIWUM: {"rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,)},

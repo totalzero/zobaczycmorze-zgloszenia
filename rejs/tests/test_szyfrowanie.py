@@ -179,6 +179,30 @@ class ObiegTests(TestCase):
 		self.assertTrue(DostepDoRejsu.objects.filter(rejs=nowy, uzytkownik=self.admin).exists())
 		self.assertTrue(DostepDoRejsu.objects.filter(rejs=nowy, uzytkownik__isnull=True).exists())
 
+	def test_rejs_kapitana_od_razu_z_kluczem(self):
+		from datetime import date, timedelta
+
+		from rejs.models import Rejs
+
+		self.wlacz()
+		kapitan = User.objects.create_user("kapitan", password=HASLO_KAPITANA, is_staff=True)
+		kapitan.groups.add(Group.objects.get(name=KAPITAN))
+		self.zaloguj("kapitan", HASLO_KAPITANA)
+		url = reverse("admin:rejs_rejs_add")
+		r = self.client.get(url)
+		dane = {f: "" for f in r.context["adminform"].form.fields}
+		dane.update({
+			"nazwa": "Rejs kapitana", "od": (date.today() + timedelta(days=90)).isoformat(), "do": (date.today() + timedelta(days=99)).isoformat(),
+			"start": "Gdynia", "koniec": "Gdynia", "cena": "1500", "zaliczka": "500", "opis": "opis",
+			"crew_list_kierunek": Rejs._meta.get_field("crew_list_kierunek").default,
+		})
+		for inline in r.context["inline_admin_formsets"]:
+			dane.update({f"{inline.formset.prefix}-TOTAL_FORMS": "0", f"{inline.formset.prefix}-INITIAL_FORMS": "0"})
+		self.assertEqual(self.client.post(url, dane).status_code, 302)
+		rejs = Rejs.objects.get(nazwa="Rejs kapitana")
+		self.assertTrue(DostepDoRejsu.objects.filter(rejs=rejs, uzytkownik=kapitan).exists())
+		self.assertTrue(DostepDoRejsu.objects.filter(rejs=rejs, uzytkownik=self.admin).exists())
+
 	def test_wylogowanie_kasuje_ciasteczko(self):
 		self.wlacz()
 		self.assertIn(sz.COOKIE, self.client.cookies)

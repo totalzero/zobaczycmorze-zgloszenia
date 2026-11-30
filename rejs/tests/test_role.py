@@ -66,13 +66,41 @@ class RoleTests(TestCase):
 		self.client.force_login(inny)
 		self.assertNotEqual(self.client.get(reverse("admin:rejs_dane_dodatkowe_change", args=[d.pk])).status_code, 200)
 
-	def test_kapitan_zmienia_tylko_naglowek_crew_list(self):
+	def test_kapitan_zmienia_swoj_rejs_bez_listy_kapitanow(self):
 		self.client.force_login(self.kapitan)
 		r = self.client.get(reverse("admin:rejs_rejs_change", args=[self.rejs_a.pk]))
 		self.assertEqual(r.status_code, 200)
 		form = r.context["adminform"].form
 		self.assertIn("statek_nazwa", form.fields)
-		self.assertNotIn("cena", form.fields)
+		self.assertIn("cena", form.fields)
+		self.assertNotIn("kapitanowie", form.fields)
+
+	def test_kapitan_zaklada_rejs_i_zostaje_kapitanem(self):
+		self.client.force_login(self.kapitan)
+		url = reverse("admin:rejs_rejs_add")
+		r = self.client.get(url)
+		self.assertEqual(r.status_code, 200)
+		self.assertNotIn("kapitanowie", r.context["adminform"].form.fields)
+		dane = {
+			"nazwa": "Rejs kapitana", "od": (dzis() + timedelta(days=90)).isoformat(), "do": (dzis() + timedelta(days=99)).isoformat(),
+			"start": "Gdynia", "koniec": "Kłajpeda", "cena": "1500", "zaliczka": "500", "opis": "opis", "aktywna_rekrutacja": "on",
+			"crew_list_kierunek": Rejs._meta.get_field("crew_list_kierunek").default,
+		}
+		for f in r.context["adminform"].form.fields:
+			dane.setdefault(f, "")
+		for inline in r.context["inline_admin_formsets"]:
+			p = inline.formset.prefix
+			dane.update({f"{p}-TOTAL_FORMS": "0", f"{p}-INITIAL_FORMS": "0"})
+		r = self.client.post(url, dane)
+		self.assertEqual(r.status_code, 302, r.context and r.context["errors"])
+		rejs = Rejs.objects.get(nazwa="Rejs kapitana")
+		self.assertEqual(list(rejs.kapitanowie.all()), [self.kapitan])
+		html = self.client.get(reverse("admin:rejs_rejs_changelist")).content.decode()
+		self.assertIn("Rejs kapitana", html)
+
+	def test_kapitan_nie_zmienia_cudzego_rejsu(self):
+		self.client.force_login(self.kapitan)
+		self.assertNotEqual(self.client.get(reverse("admin:rejs_rejs_change", args=[self.rejs_b.pk])).status_code, 200)
 
 	def test_koordynator_bez_pesel_i_dziennika(self):
 		k = konto("koord", uprawnienia.KOORDYNATOR)
