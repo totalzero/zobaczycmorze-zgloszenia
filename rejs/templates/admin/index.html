@@ -1,0 +1,8 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<section class="module przewodnik-baner" aria-labelledby="przewodnik-baner-tytul" style="padding: 0.8em 1em; margin-bottom: 1.5em;">
+  <h2 id="przewodnik-baner-tytul" style="background: none; color: inherit; padding: 0; font-size: 1.1em;">Pierwszy raz w panelu?</h2>
+  <p style="margin: 0.5em 0 0;">Wszystko, co się tu robi, krok po kroku: <a href="{% url 'przewodnik' %}"><strong>Przewodnik po panelu</strong></a>. Link do przewodnika jest też zawsze na górze strony, obok „Wyloguj się”.</p>
+</section>
+{{ block.super }}
+{% endblock %}

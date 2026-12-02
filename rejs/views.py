@@ -3,6 +3,7 @@ import logging
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.timezone import localdate
 
@@ -156,3 +157,18 @@ def rezygnacja(request, token):
 		messages.success(request, "Twoja rezygnacja została zapisana. Potwierdzenie wysłaliśmy mailem.")
 		return redirect(zgloszenie.get_absolute_url())
 	return render(request, "rejs/rezygnacja.html", {"zgloszenie": zgloszenie})
+
+
+def przewodnik(request):
+	"""Przewodnik po panelu dla pracowników fundacji (tylko po zalogowaniu)."""
+	from django.contrib import admin
+
+	from . import uprawnienia
+
+	return render(request, "admin/przewodnik.html", {
+		**admin.site.each_context(request),
+		"title": "Przewodnik po panelu",
+		"role": sorted(uprawnienia.role(request.user) & set(uprawnienia.ROLE)),
+		"adres_strony": request.build_absolute_uri(reverse("index")),
+		"adres_panelu": request.build_absolute_uri(reverse("admin:index")),
+	})

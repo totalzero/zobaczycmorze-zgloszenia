@@ -1,0 +1,274 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .przewodnik { max-width: 46em; line-height: 1.6; font-size: 1rem; }
+  .przewodnik h2 { margin-top: 2.2em; padding: 0.3em 0; border-bottom: 2px solid var(--hairline-color); background: none; color: var(--body-fg); font-size: 1.35em; text-transform: none; }
+  .przewodnik h3 { margin-top: 1.6em; font-size: 1.1em; color: var(--body-fg); }
+  .przewodnik p, .przewodnik li { font-size: 1rem; }
+  .przewodnik ol, .przewodnik ul { padding-left: 1.6em; }
+  .przewodnik li { margin-bottom: 0.4em; list-style-type: inherit; }
+  .przewodnik ol li { list-style-type: decimal; }
+  .przewodnik ul li { list-style-type: disc; }
+  .przewodnik .uwaga { border-left: 4px solid var(--message-warning-bg, #ffc); background: var(--darkened-bg); padding: 0.6em 1em; }
+  .przewodnik .na-gore { font-size: 0.9em; }
+</style>
+{% endblock %}
+{% block breadcrumbs %}<nav class="breadcrumbs" aria-label="Ścieżka"><a href="{% url 'admin:index' %}">Panel fundacji</a> › Przewodnik po panelu</nav>{% endblock %}
+{% block content %}
+<article class="przewodnik">
+<h1 id="gora">Przewodnik po panelu</h1>
+
+<p>Ten przewodnik prowadzi krok po kroku przez wszystko, co robi się w panelu zgłoszeń fundacji Zobaczyć Morze: od założenia rejsu i uruchomienia zapisów, przez przyjmowanie zgłoszeń i wpłat, aż po Crew List i archiwum. Nazwy przycisków i pól są zapisane dokładnie tak, jak widać je w panelu, w cudzysłowie.</p>
+
+<p>{% if user.is_superuser %}Jesteś głównym administratorem: widzisz i możesz wszystko, łącznie z danymi wrażliwymi wszystkich rejsów.{% elif role %}Twoje konto ma rolę: {{ role|join:", " }}. Rozdział „Kto co może” mówi, co ta rola obejmuje. Rozdziały o rzeczach, których twoja rola nie robi, możesz pominąć.{% else %}Twoje konto nie ma jeszcze żadnej roli. Poproś administratora o jej nadanie.{% endif %}</p>
+
+<p>Przewodnik jest podzielony nagłówkami. Z czytnikiem ekranu najszybciej poruszać się po nim nagłówkami: rozdziały to nagłówki poziomu 2, kroki w nich to nagłówki poziomu 3.</p>
+
+<nav aria-labelledby="spis-tytul">
+<h2 id="spis-tytul">Spis treści</h2>
+<ol>
+  <li><a href="#podstawy">Podstawy: logowanie, hasło i jak zbudowany jest panel</a></li>
+  <li><a href="#role">Kto co może</a></li>
+  <li><a href="#rekrutacja">Nowy rejs i uruchomienie zapisów</a></li>
+  <li><a href="#zgloszenia">Zgłoszenia: przeglądanie i kwalifikacja</a></li>
+  <li><a href="#wplaty">Wpłaty: PayU i przelewy</a></li>
+  <li><a href="#wachty">Wachty</a></li>
+  <li><a href="#maile">Ogłoszenia, maile do wybranych i ponaglenia</a></li>
+  <li><a href="#crew-list">Dane do Crew List, dane wrażliwe i raport Excel</a></li>
+  <li><a href="#archiwum">Archiwum</a></li>
+  <li><a href="#poczta">Gdy mail nie dochodzi</a></li>
+  <li><a href="#administrator">Dla administratora: konta, role, ustawienia</a></li>
+  <li><a href="#pomoc">Gdy coś nie działa</a></li>
+</ol>
+</nav>
+
+<h2 id="podstawy">1. Podstawy: logowanie, hasło i jak zbudowany jest panel</h2>
+
+<h3>Adresy</h3>
+<p>Panel, w którym pracujesz: <a href="{{ adres_panelu }}">{{ adres_panelu }}</a>. Strona, na której uczestnicy zapisują się na rejsy: <a href="{{ adres_strony }}">{{ adres_strony }}</a>. Uczestnicy nie mają kont. Każdy po wysłaniu zgłoszenia dostaje mailem osobny link do swojej strony zgłoszenia i tam płaci, uzupełnia dane i czyta ogłoszenia.</p>
+
+<h3>Logowanie</h3>
+<p>Na stronie logowania wpisz nazwę użytkownika i hasło, które dostałeś od administratora, i naciśnij „Zaloguj się”. Po pięciu błędnych próbach logowanie z tego konta blokuje się na godzinę. Wtedy odczekaj albo poproś administratora o pomoc.</p>
+<p>Kapitan i główny administrator zawsze logują się hasłem, bo hasło odblokowuje zaszyfrowane dane uczestników. Jeśli panel nagle poprosi cię o ponowne zalogowanie, to nie błąd: po prostu zaloguj się jeszcze raz.</p>
+
+<h3>Zmiana hasła i wylogowanie</h3>
+<p>Na górze każdej strony są linki: „Przewodnik po panelu”, „Pokaż stronę”, „Zmień hasło” i „Wyloguj się”. Zmiana hasła: „Zmień hasło”, wpisz stare hasło, potem dwa razy nowe i naciśnij „Zmień moje hasło”. Zmiana własnego hasła niczego nie psuje, dostęp do danych zostaje. Po pracy na cudzym komputerze zawsze się wyloguj.</p>
+
+<h3>Jak zbudowany jest panel</h3>
+<p>Strona główna panelu to spis działów. Najważniejsze są w sekcji „Zgłoszenia na rejsy”: „Rejsy”, „Zgłoszenia”, „Wpłaty”, „Wachty”, „Ogłoszenia” i „Archiwum rejsów”. Widzisz tylko te działy, do których ma dostęp twoja rola.</p>
+<p>Każdy dział działa tak samo. Po wejściu widzisz listę, na przykład listę zgłoszeń. Nad listą jest pole wyszukiwania z przyciskiem „Szukaj”, a obok listy, po prawej stronie, panel „Filtruj”, którym zawężasz listę, na przykład do jednego rejsu albo jednego statusu. Przy dziale, do którego możesz coś dodawać, w prawym górnym rogu listy jest link „Dodaj”, na przykład „Dodaj Rejs”. Pierwsza kolumna listy to link: otwiera dany rejs albo zgłoszenie do podglądu lub zmiany.</p>
+<p>Na dole formularza są przyciski zapisu: „Zapisz” (zapisuje i wraca do listy), „Zapisz i kontynuuj edycję” (zapisuje i zostaje na stronie) oraz „Zapisz i dodaj nowy”. Dopóki nie naciśniesz któregoś z nich, nic się nie zmienia.</p>
+<p>Akcje na wielu pozycjach naraz, na przykład mail do kilku osób: na liście zaznacz pola wyboru przy wybranych wierszach (pole w nagłówku zaznacza wszystkie na stronie), potem z listy rozwijanej „Akcja” nad tabelą wybierz, co zrobić, i naciśnij „Wykonaj”.</p>
+<p>Daty wpisujesz w formacie dzień, miesiąc, rok albo rok-miesiąc-dzień, tak jak podpowiada pole. Obok pola daty są skróty „Dzisiaj” i kalendarz.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="role">2. Kto co może</h2>
+<p>Każde konto ma jedną lub kilka ról. Rola decyduje, które działy widzisz i co możesz w nich zmieniać.</p>
+<p><strong>Kapitan</strong> widzi tylko swoje rejsy, czyli te, przy których jest wpisany jako kapitan. Sam zakłada nowe rejsy (zostaje wtedy automatycznie ich kapitanem) i zmienia ich opis, daty, cenę, zapisy i dane statku do Crew List. Zgłoszenia, wachty i ogłoszenia swoich rejsów ogląda, ale ich nie zmienia. Jako jedyny poza głównym administratorem widzi dane wrażliwe swojej załogi: PESEL, dokumenty, obywatelstwo, miejsce urodzenia i kontakt alarmowy. Pobiera raport Excel z Crew List.</p>
+<p><strong>Koordynator</strong> prowadzi rekrutację na wszystkich rejsach: zakłada i zmienia rejsy, przypisuje kapitanów, zmienia statusy zgłoszeń, układa wachty, pisze ogłoszenia, wysyła maile i ponaglenia, poprawia treść szablonów maili. Wpłaty tylko ogląda. Danych wrażliwych nie widzi.</p>
+<p><strong>Księgowy</strong> wpisuje i poprawia wpłaty i zwroty, ogląda płatności PayU i stan rozliczeń uczestników. Reszty zgłoszenia nie widzi, poza imieniem, nazwiskiem, kontaktem i statusem.</p>
+<p><strong>Operator</strong> widzi wszystkie rejsy, zgłoszenia, wachty i wpłaty, ale niczego nie zmienia. Dobra rola dla kogoś, kto ma pomagać i odpowiadać na pytania uczestników.</p>
+<p><strong>Podgląd archiwum</strong> widzi tylko rejsy zakończone i ich uczestników.</p>
+<p><strong>Administrator</strong> może wszystko, co koordynator i księgowy, a do tego zakłada konta, zmienia ustawienia, widzi maile wychodzące i dziennik zdarzeń. Danych wrażliwych nie widzi. Widzi je tylko główny administrator fundacji.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="rekrutacja">3. Nowy rejs i uruchomienie zapisów</h2>
+<p>Robi to kapitan, koordynator albo administrator.</p>
+
+<h3>Krok 1: załóż rejs</h3>
+<ol>
+  <li>Na stronie głównej panelu wejdź w „Rejsy”.</li>
+  <li>Wybierz link „Dodaj Rejs” w prawym górnym rogu listy.</li>
+  <li>W części „Rejs” wpisz: „Nazwa” (tak zobaczą ją uczestnicy, na przykład „Zobaczyć Morze 2027, etap I”), „Data od” i „Data do”, „Port początkowy” i „Port końcowy”, „Cena” (cała kwota za rejs w złotych), „Zaliczka” (kwota, którą uczestnik wpłaca na start) i „Opis” (co uczestnik powinien wiedzieć o rejsie; zobaczy to na stronie zapisów i na stronie swojego zgłoszenia).</li>
+  <li>W części „Zapisy” zostaw zaznaczone pole „Aktywna rekrutacja”, jeśli zapisy mają ruszyć od razu. „Termin zapisów” to ostatni dzień przyjmowania zgłoszeń; puste pole oznacza zapisy do dnia rozpoczęcia rejsu. „Limit miejsc” to liczba uczestników; puste pole oznacza brak limitu (więcej o limicie niżej).</li>
+  <li>Część „Kapitan”: kapitan, który zakłada rejs, zostaje jego kapitanem sam, nic tu nie ustawia. Koordynator albo administrator wybiera tu konto kapitana: zaznacz je na liście „Dostępne” i przenieś na listę „Wybrane” strzałką między listami (albo dwukrotnym kliknięciem). Na liście są tylko konta z rolą Kapitan.</li>
+  <li>Część „Crew List: dane statku i podróży” możesz wypełnić od razu albo później, przed rejsem: nazwa statku, numer IMO, sygnał wywoławczy, bandera, numer podróży, port i data do Crew List. Puste port i data biorą się z portu początkowego i daty rozpoczęcia rejsu.</li>
+  <li>Naciśnij „Zapisz”.</li>
+</ol>
+
+<h3>Krok 2: sprawdź, czy zapisy działają</h3>
+<p>Otwórz stronę zapisów <a href="{{ adres_strony }}">{{ adres_strony }}</a> (link „Pokaż stronę” na górze panelu). W „Dostępnych rejsach” powinien być nowy rejs z formularzem zgłoszenia. Ten adres wysyłasz chętnym albo wklejasz na stronę fundacji i do mediów społecznościowych.</p>
+<p>Rejsu nie ma na stronie zapisów, gdy: pole „Aktywna rekrutacja” jest odznaczone, minął „Termin zapisów” albo rejs już się zaczął.</p>
+
+<h3>Wstrzymanie i zakończenie zapisów</h3>
+<p>Otwórz rejs z listy „Rejsy”, odznacz „Aktywna rekrutacja” i naciśnij „Zapisz”. Rejs znika ze strony zapisów, a zgłoszenia, które już przyszły, zostają. Żeby wznowić zapisy, zaznacz pole z powrotem.</p>
+
+<h3>Limit miejsc i lista rezerwowa</h3>
+<p>Miejsca zajmują zgłoszenia ze statusem „Niezakwalifikowany” (czyli nowe, jeszcze nierozpatrzone) i „Zakwalifikowany”. Gdy ich liczba dojdzie do limitu, każde kolejne zgłoszenie dostaje automatycznie status „Lista rezerwowa”, a uczestnik mail, że jest na liście rezerwowej. Kolumna „miejsca” na liście rejsów pokazuje na przykład „14 z 20”.</p>
+<p>Gdy ktoś zrezygnuje albo zostanie odrzucony, miejsce się zwalnia, ale nikt nie wskakuje z listy rezerwowej sam. Osobę z listy rezerwowej przenosisz ręcznie, zmieniając jej status na „Zakwalifikowany” (zobacz rozdział 4).</p>
+
+<h3>Podsumowanie rejsu</h3>
+<p>Na dole strony każdego rejsu jest „Podsumowanie”: ile jest zgłoszeń w każdym statusie, ile wolnych miejsc, ile wpłacono i ile brakuje, ilu zakwalifikowanych ma komplet danych do Crew List, rozmiary koszulek i stanowiska. To najszybszy sposób, żeby sprawdzić stan rekrutacji.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="zgloszenia">4. Zgłoszenia: przeglądanie i kwalifikacja</h2>
+
+<h3>Co się dzieje po wysłaniu zgłoszenia</h3>
+<p>Uczestnik wypełnia formularz na stronie zapisów. Zgłoszenie pojawia się w panelu w dziale „Zgłoszenia” ze statusem „Niezakwalifikowany” (albo „Lista rezerwowa”, gdy limit jest pełny), a uczestnik dostaje mail z potwierdzeniem i linkiem do swojej strony zgłoszenia. Na tej stronie może od razu zapłacić zaliczkę przez PayU.</p>
+
+<h3>Przeglądanie listy</h3>
+<p>Wejdź w „Zgłoszenia”. Lista pokazuje domyślnie tylko bieżące rejsy. W panelu „Filtruj” możesz zawęzić listę do jednego rejsu („Według pola rejs”), statusu („Według pola status”), stanu płatności, kompletności danych do Crew List, stanowiska albo do osób, którym nie wyszedł mail z potwierdzeniem. Pole „Szukaj” szuka po imieniu, nazwisku, adresie e-mail i telefonie. Kolumny „płatności” i „Crew List” mówią od razu, kto zapłacił i komu brakuje danych.</p>
+
+<h3>Kwalifikacja na rejs i zmiana statusu</h3>
+<ol>
+  <li>Otwórz zgłoszenie, wybierając imię osoby na liście.</li>
+  <li>W polu „Status” wybierz nowy status.</li>
+  <li>Naciśnij „Zapisz”.</li>
+</ol>
+<p>Statusy i co po nich dostaje uczestnik:</p>
+<ul>
+  <li>„Niezakwalifikowany”: zgłoszenie czeka na decyzję. Bez maila.</li>
+  <li>„Zakwalifikowany”: osoba płynie. Dostaje mail o zakwalifikowaniu. Od tej chwili na swojej stronie może uzupełnić dane do ubezpieczenia i Crew List oraz zapłacić resztę kwoty.</li>
+  <li>„Lista rezerwowa”: dostaje mail, że jest na liście rezerwowej. Nie płaci, dopóki nie zostanie zakwalifikowana.</li>
+  <li>„Odrzucone”: dostaje mail o odrzuceniu zgłoszenia.</li>
+  <li>„Rezygnacja”: dostaje potwierdzenie rezygnacji. Uczestnik może też zrezygnować sam przyciskiem „Zrezygnuj z udziału w rejsie” na swojej stronie, do dnia rozpoczęcia rejsu. Zwrot pieniędzy fundacja robi ręcznie (rozdział 5).</li>
+</ul>
+<p>Status kilku osób jednego rejsu najszybciej zmienisz na stronie rejsu: otwórz rejs, w tabeli „Zgłoszenia” zmień statusy w wierszach i naciśnij „Zapisz”. Każda zmieniona osoba dostanie swój mail.</p>
+
+<h3>Stanowisko na rejsie</h3>
+<p>W zgłoszeniu pole „Stanowisko na rejsie” mówi, kim osoba będzie na pokładzie (domyślnie załogant). Stanowisko trafia do Crew List po polsku i po angielsku. Listę stanowisk zmienia administrator w dziale „Stanowiska na rejsie”.</p>
+
+<h3>Inne rzeczy na stronie zgłoszenia</h3>
+<p>„Strona uczestnika”: link, który otwiera stronę zgłoszenia dokładnie tak, jak widzi ją uczestnik. Przydaje się, gdy ktoś dzwoni i pyta, co ma kliknąć.</p>
+<p>„Inne zgłoszenia tej osoby”: wcześniejsze rejsy tej samej osoby, szukane po adresie e-mail oraz po imieniu, nazwisku i dacie urodzenia.</p>
+<p>„Rozliczenie”: cena, suma wpłat, kwota do zapłaty i stan płatności. Pod spodem tabela „Wpłaty” i „Płatności PayU”.</p>
+<p>„Historia korespondencji” i „Historia zgłoszenia”: wszystkie maile wysłane do tej osoby i wszystkie zmiany w zgłoszeniu (widzi administrator).</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="wplaty">5. Wpłaty: PayU i przelewy</h2>
+
+<h3>Płatności przez PayU</h3>
+<p>Uczestnik płaci sam na swojej stronie zgłoszenia przyciskiem „Opłać zaliczkę” (dopóki nie wpłaci zaliczki), a po zakwalifikowaniu przyciskiem „Opłać pozostałą kwotę”. Po udanej płatności wpłata zapisuje się sama, z rodzajem „payu”, a uczestnik dostaje mail z potwierdzeniem. Nic nie musisz robić. Wpłat z PayU nie da się zmieniać ręcznie. Wszystkie próby płatności, także nieudane, są w dziale „Płatności PayU”, do porównania z wyciągiem.</p>
+
+<h3>Wpisanie przelewu albo wpłaty gotówką</h3>
+<ol>
+  <li>Wejdź w „Wpłaty” i wybierz „Dodaj Wpłata”.</li>
+  <li>W polu „Zgłoszenie” zacznij pisać nazwisko uczestnika i wybierz właściwe zgłoszenie z podpowiedzi. Zwróć uwagę na rejs, jeśli osoba zgłaszała się na kilka.</li>
+  <li>„Kwota”: kwota w złotych, z kropką albo przecinkiem przed groszami.</li>
+  <li>„Rodzaj”: „Wpłata”.</li>
+  <li>„Data wpłaty”: dzień przelewu z wyciągu, nie dzisiejszy.</li>
+  <li>„Opis”: na przykład „przelew, tytuł: zaliczka Kowalski”.</li>
+  <li>Naciśnij „Zapisz”. Uczestnik dostanie mail z potwierdzeniem wpłaty.</li>
+</ol>
+<p>Administrator może też dopisać wpłatę na stronie zgłoszenia, w tabeli „Wpłaty” na dole: link pod tabelą dodaje nowy wiersz, a potem „Zapisz”.</p>
+
+<h3>Zwrot i poprawka pomyłki</h3>
+<p>Zwrot pieniędzy wpisujesz tak samo jak wpłatę, tylko z rodzajem „Zwrot” i kwotą bez minusa. Zwrot zmniejsza sumę wpłat, a uczestnik dostaje mail o zwrocie. Wpłat nie da się usuwać, bo to dowody księgowe. Pomyłkę w kwocie albo dacie poprawiasz, otwierając wpłatę z listy „Wpłaty”, zmieniając pole i naciskając „Zapisz”. Wpłatę wpisaną przy złej osobie zostaw i wyrównaj zwrotem z opisem „pomyłka”, a potem wpisz ją właściwej osobie.</p>
+
+<h3>Kto ile zapłacił</h3>
+<p>Na liście „Zgłoszenia” filtr „Według pola stan płatności” pokazuje osoby bez wpłat, z niepełną zaliczką, z zaliczką bez całości, z całością, z nadpłatą i nieopłacone w całości. Na liście „Wpłaty” filtry pozwalają wybrać rejs, rodzaj i okres.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="wachty">6. Wachty</h2>
+<p>Robi to koordynator albo administrator. Kapitan wachty ogląda.</p>
+<ol>
+  <li>Wejdź w „Wachty” i wybierz „Dodaj Wachta”.</li>
+  <li>Wybierz „Rejs” i wpisz „Nazwa”, na przykład „Wachta I”.</li>
+  <li>Naciśnij „Zapisz i kontynuuj edycję”. Dopiero po zapisaniu panel wie, z którego rejsu pokazać ludzi.</li>
+  <li>W polu „Członkowie” zaznacz osoby na liście „Dostępne” i przenieś je strzałką na listę „Wybrane”. Na liście są tylko osoby z tego rejsu, które nie są w innej wachcie i nie zrezygnowały ani nie zostały odrzucone.</li>
+  <li>Naciśnij „Zapisz”. Każda dodana osoba dostanie mail z przydziałem do wachty, a na swojej stronie zobaczy, kto jest z nią na wachcie.</li>
+</ol>
+<p>Pojedynczą osobę przeniesiesz też na stronie jej zgłoszenia, w polu „Wachta”. Same nazwy wacht możesz dodać na stronie rejsu, w tabeli „Wachty”.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="maile">7. Ogłoszenia, maile do wybranych i ponaglenia</h2>
+<p>Robi to koordynator albo administrator. Wszystkie te maile trafiają do kolejki i wychodzą w ciągu kilku minut. Do każdego maila system sam dopisuje stopkę fundacji.</p>
+
+<h3>Ogłoszenie do wszystkich uczestników rejsu</h3>
+<ol>
+  <li>Wejdź w „Ogłoszenia” i wybierz „Dodaj Ogłoszenie”.</li>
+  <li>Wybierz „Rejs”, wpisz „Tytuł” i „Tekst”.</li>
+  <li>Naciśnij „Zapisz”.</li>
+</ol>
+<p>Ogłoszenie idzie mailem do wszystkich zgłoszonych na ten rejs, poza odrzuconymi, także do osób z listy rezerwowej. Zostaje też na stronach zgłoszeń uczestników w części „Ogłoszenia rejsowe”. Poprawka ogłoszenia po zapisaniu zmienia je na stronach, ale drugi raz mail nie idzie.</p>
+
+<h3>Mail do wybranych osób</h3>
+<ol>
+  <li>Wejdź w „Zgłoszenia” i filtrami zawęź listę, na przykład rejs i status „Zakwalifikowany”.</li>
+  <li>Zaznacz pola wyboru przy osobach, do których chcesz napisać.</li>
+  <li>Z listy „Akcja” wybierz „Napisz mail do wybranych osób” i naciśnij „Wykonaj”.</li>
+  <li>Wpisz „Temat” i „Treść”. W treści możesz użyć zmiennych w podwójnych nawiasach klamrowych, na przykład imię i link do strony zgłoszenia; lista zmiennych jest pod polem.</li>
+  <li>Naciśnij „Pokaż podgląd”, żeby zobaczyć mail tak, jak dostanie go pierwsza osoba.</li>
+  <li>Naciśnij „Wyślij do … osób”.</li>
+</ol>
+
+<h3>Ponaglenia</h3>
+<p>Na liście „Zgłoszenia” zaznacz osoby (najprościej: filtr rejsu, potem pole wyboru w nagłówku zaznacza wszystkich), a w „Akcja” wybierz jedno z ponagleń i naciśnij „Wykonaj”. System sam wybierze z zaznaczonych tylko te osoby, których ponaglenie dotyczy:</p>
+<ul>
+  <li>„Ponaglenie mailem: brakująca zaliczka”: osoby, które nie wpłaciły pełnej zaliczki (bez listy rezerwowej).</li>
+  <li>„Ponaglenie mailem: dopłata (zakwalifikowani)”: zakwalifikowani, którzy nie zapłacili całości.</li>
+  <li>„Ponaglenie mailem: brakujące dane do Crew List”: zakwalifikowani bez kompletu danych do ubezpieczenia i Crew List.</li>
+</ul>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="crew-list">8. Dane do Crew List, dane wrażliwe i raport Excel</h2>
+
+<h3>Skąd biorą się dane</h3>
+<p>Po zakwalifikowaniu uczestnik widzi na swojej stronie przycisk „Uzupełnij dane do ubezpieczenia” i sam wpisuje PESEL, obywatelstwo, miejsce urodzenia, dokument (rodzaj, numer, państwo wydania, data ważności) i kontakt alarmowy. Te dane są szyfrowane. W panelu ich nie poprawia się: jeśli coś jest źle, uczestnik poprawia je sam przyciskiem „Popraw dane do ubezpieczenia”.</p>
+<p>Kto ma braki, widać na liście „Zgłoszenia” w kolumnie „Crew List” i w filtrze „Według pola dane do Crew List”. Ten sam filtr pokazuje osoby, którym dokument traci ważność przed końcem rejsu.</p>
+
+<h3>Podgląd danych wrażliwych (kapitan)</h3>
+<p>Wejdź w dział „Dane dodatkowe” i otwórz osobę z listy. Na liście PESEL i numer dokumentu są zasłonięte; po otwarciu widzisz je w całości, ale tylko dla swoich rejsów. Każdy taki podgląd zapisuje się w dzienniku. Na stronie zgłoszenia jest też link „Dane dodatkowe tego zgłoszenia”.</p>
+<div class="uwaga">
+<p>Jeśli zobaczysz komunikat, że dane są zaszyfrowane, a twoje konto nie ma do nich klucza: wyloguj się i zaloguj ponownie. Nowy kapitan dostaje dostęp dopiero wtedy, gdy raz się zaloguje, a po nim zaloguje się główny administrator. Jeśli po ponownym zalogowaniu komunikat zostaje, daj znać głównemu administratorowi.</p>
+</div>
+
+<h3>Raport Excel i Crew List</h3>
+<ol>
+  <li>Wejdź w „Rejsy” (albo w „Archiwum rejsów” dla rejsu zakończonego).</li>
+  <li>Zaznacz pole wyboru przy jednym rejsie.</li>
+  <li>Z listy „Akcja” wybierz „Generuj raport Excel dla rejsu” i naciśnij „Wykonaj”.</li>
+  <li>Przeglądarka pobierze plik Excel.</li>
+</ol>
+<p>Plik ma arkusze „Załoga”, „Wachty” i „Wpłaty”. Kapitan rejsu i główny administrator dostają dodatkowo arkusze „Dane wrażliwe” i „Crew List” według wzoru IMO FAL Form 5, gotowy do wydruku i podpisu kapitana. Nagłówek Crew List (statek, bandera, IMO, porty) bierze się z danych statku wpisanych przy rejsie (rozdział 3, krok 1). Księgowy dostaje tylko arkusze z rozliczeniami. Plik z danymi wrażliwymi trzymaj tylko u siebie i usuń, gdy nie będzie potrzebny.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="archiwum">9. Archiwum</h2>
+<p>Dzień po dacie zakończenia rejs sam przechodzi z „Rejsy” do „Archiwum rejsów”, razem z uczestnikami, wachtami i wpłatami. W archiwum wszystko jest tylko do podglądu. Zmieniać może tylko administrator, a wpłaty i zwroty po rejsie wpisuje się normalnie.</p>
+<p>Listy „Zgłoszenia”, „Wachty”, „Wpłaty” i „Ogłoszenia” pokazują domyślnie tylko bieżące rejsy. Żeby zobaczyć zakończone, w panelu „Filtruj”, w części „Według pola okres”, wybierz „archiwum (rejsy zakończone)” albo „wszystkie”.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="poczta">10. Gdy mail nie dochodzi</h2>
+<ol>
+  <li>Poproś uczestnika, żeby sprawdził folder spam i oferty.</li>
+  <li>Otwórz zgłoszenie i sprawdź, czy adres e-mail nie ma literówki. Jeśli ma, popraw go i naciśnij „Zapisz”.</li>
+  <li>Na liście „Zgłoszenia” zaznacz tę osobę, z listy „Akcja” wybierz „Wyślij ponownie mail z potwierdzeniem zgłoszenia” i naciśnij „Wykonaj”. Ten mail zawiera link do strony zgłoszenia, więc rozwiązuje też problem zgubionego linku.</li>
+  <li>Administrator sprawdza w dziale „Maile wychodzące”, w kolumnie „stan”, czy mail ma stan „wysłany”, „w kolejce” czy „błąd wysyłki”. Maile z błędem system ponawia sam do pięciu razy. Serwer poczty ma limit liczby maili na godzinę, więc przy dużej wysyłce część maili poczeka w kolejce i wyjdzie później. Akcja „Wyślij teraz” próbuje od razu, „Wyślij ponownie” wysyła nową kopię, a „Anuluj” zatrzymuje mail.</li>
+</ol>
+<p>Jeśli link do zgłoszenia trafił w niepowołane ręce (na przykład uczestnik przesłał go komuś przez pomyłkę), zaznacz zgłoszenie, wybierz akcję „Wygeneruj nowy link do zgłoszenia (stary przestanie działać)”, a potem wyślij ponownie mail z potwierdzeniem.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="administrator">11. Dla administratora: konta, role, ustawienia</h2>
+
+<h3>Nowe konto</h3>
+<ol>
+  <li>Na stronie głównej panelu, w sekcji „Uwierzytelnienie i autoryzacja”, wejdź w „Użytkownicy” i wybierz „Dodaj użytkownik”.</li>
+  <li>Wpisz „Nazwa użytkownika” (login, na przykład nazwisko małymi literami, bez polskich znaków i spacji).</li>
+  <li>Przy „Uwierzytelnianie oparte na haśle” zostaw „Włączone”, wpisz hasło w „Hasło” i powtórz je w „Potwierdzenie hasła”.</li>
+  <li>Naciśnij „Zapisz”. Otworzy się pełna strona konta.</li>
+  <li>W „Informacje osobiste” wpisz imię, nazwisko i adres e-mail.</li>
+  <li>W „Uprawnienia” zaznacz „Aktywny” i koniecznie „W zespole”, bez tego konto nie wejdzie do panelu. W polu „Grupy” przenieś rolę z listy „Dostępne grupy” na „Wybrane grupy”. Nie zaznaczaj „Status superużytkownika” i nie ruszaj pojedynczych uprawnień: wszystko załatwia rola.</li>
+  <li>Naciśnij „Zapisz”. Przekaż osobie login, hasło i adres panelu, najlepiej hasło inną drogą niż login. Poproś, żeby po pierwszym logowaniu zmieniła hasło na swoje („Zmień hasło” na górze strony).</li>
+</ol>
+
+<h3>Konto kapitana</h3>
+<p>Kapitanowi nadaj rolę „Kapitan”. Kapitan, który sam zakłada rejsy, nic więcej nie potrzebuje. Jeśli rejs już istnieje, otwórz go i wybierz konto w części „Kapitan” (rozdział 3, krok 1). Żeby kapitan widział dane wrażliwe, musi zalogować się raz sam, a potem musi zalogować się główny administrator: wtedy dostęp nadaje się automatycznie.</p>
+
+<h3>Zapomniane hasło</h3>
+<p>Otwórz konto w „Użytkownicy”, przy polu „Hasło” naciśnij „Zresetuj hasło”, ustaw nowe hasło i przekaż je osobie. Uwaga: kapitan po takim resecie traci dostęp do danych wrażliwych do czasu, aż zaloguje się nowym hasłem, a po nim zaloguje się główny administrator. Zmiana hasła przez samego kapitana („Zmień hasło”) dostępu nie odbiera.</p>
+
+<h3>Wyłączenie konta</h3>
+<p>Gdy ktoś przestaje współpracować z fundacją, otwórz jego konto, odznacz „Aktywny” i zapisz. Kont się nie usuwa, żeby został ślad w dzienniku. Kapitana usuń też z listy kapitanów przy jego rejsach.</p>
+
+<h3>Inne działy administratora</h3>
+<p>„Ustawienia”: dane fundacji wstawiane do maili, adresy, konto bankowe, klucze PayU i poczta. Przyciski „Wyślij mail testowy” i „Sprawdź połączenie z PayU” pozwalają sprawdzić, czy wysyłka i płatności działają.</p>
+<p>„Szablony maili”: treść każdego maila wysyłanego automatycznie (potwierdzenie, zakwalifikowanie, wachta, wpłata, ponaglenia i inne). Przy każdym szablonie jest lista dostępnych zmiennych i podgląd z przykładowymi danymi. Szablony może poprawiać też koordynator.</p>
+<p>„Stanowiska na rejsie”: lista stanowisk do wyboru w zgłoszeniu, z nazwą angielską do Crew List.</p>
+<p>„Maile wychodzące”: wszystkie maile ze stanem wysyłki (rozdział 10). „Dziennik zdarzeń”: kto, co i kiedy zmienił, łącznie z podglądami danych wrażliwych i pobraniami raportów.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+
+<h2 id="pomoc">12. Gdy coś nie działa</h2>
+<p>Najpierw spróbuj wylogować się i zalogować ponownie. Jeśli panel pokazuje błąd albo coś działa inaczej niż w tym przewodniku, zapisz, co klikałeś, na jakiej stronie i jaki komunikat się pokazał, i wyślij to głównemu administratorowi. Zrzut ekranu bardzo pomaga.</p>
+<p class="na-gore"><a href="#gora">Na górę</a></p>
+</article>
+{% endblock %}

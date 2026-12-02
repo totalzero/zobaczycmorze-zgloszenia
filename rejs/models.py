@@ -458,6 +458,7 @@ class Wplata(models.Model):
 		Zgloszenie,
 		related_name="wplaty",
 		on_delete=models.PROTECT,
+		verbose_name="zgłoszenie",
 	)
 
 	class Meta:
@@ -651,6 +652,10 @@ class PlatnoscPayU(models.Model):
 		default=STATUS_NEW,
 	)
 	utworzona = models.DateTimeField(auto_now_add=True)
+
+	class Meta:
+		verbose_name = "Płatność PayU"
+		verbose_name_plural = "Płatności PayU"
 
 	def __str__(self):
 		return f"{self.zgloszenie} – {self.typ} – {self.kwota} PLN"

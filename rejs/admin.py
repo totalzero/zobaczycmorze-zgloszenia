@@ -345,6 +345,7 @@ class WachtaForm(forms.ModelForm):
 	czlonkowie = forms.ModelMultipleChoiceField(
 		Zgloszenie.objects.none(),
 		required=False,
+		label="Członkowie",
 		widget=widgets.FilteredSelectMultiple("Członkowie", is_stacked=False),
 	)
 
