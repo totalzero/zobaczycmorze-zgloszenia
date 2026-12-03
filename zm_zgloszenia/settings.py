@@ -309,6 +309,12 @@ STATIC_ROOT = os.environ.get("STATIC_ROOT", "").strip() or BASE_DIR / "static"
 if FORCE_SCRIPT_NAME:
 	SESSION_COOKIE_PATH = FORCE_SCRIPT_NAME
 	CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME
+# Własne nazwy ciasteczek: stara wersja aplikacji zostawiała w przeglądarkach
+# „sessionid” i „csrftoken” ze ścieżką „/”. Przeglądarka wysyła wtedy dwa
+# ciasteczka o tej samej nazwie, Django bierze ostatnie (stare) i po udanym
+# logowaniu odsyła z powrotem do formularza.
+SESSION_COOKIE_NAME = "zm_sesja"
+CSRF_COOKIE_NAME = "zm_csrf"
 
 
 # ==============================================================================
