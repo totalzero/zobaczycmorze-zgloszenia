@@ -149,6 +149,28 @@ class ObiegTests(TestCase):
 		self.zaloguj("adminzm", HASLO_ADMINA)
 		self.assertFalse(DostepDoRejsu.objects.filter(uzytkownik=kapitan).exists())
 
+	def test_kapitan_poprawia_zaszyfrowane_dane(self):
+		self.wlacz()
+		kapitan = User.objects.create_user("kapitan", password=HASLO_KAPITANA, is_staff=True)
+		kapitan.groups.add(Group.objects.get(name=KAPITAN))
+		self.rejs.kapitanowie.add(kapitan)
+		self.zaloguj("kapitan", HASLO_KAPITANA)
+		self.zaloguj("adminzm", HASLO_ADMINA)
+		self.zaloguj("kapitan", HASLO_KAPITANA)
+		url = reverse("admin:rejs_dane_dodatkowe_change", args=[self.dd.pk])
+		r = self.client.get(url)
+		form = r.context["adminform"].form
+		self.assertIn("kontakt_alarmowy", form.fields)
+		dane = {k: v for k, v in form.initial.items() if k in form.fields and v is not None}
+		dane["pos6"] = form.initial["pos6"].isoformat()
+		dane["kontakt_alarmowy"] = "Jan Nowak"
+		r = self.client.post(url, dane)
+		self.assertEqual(r.status_code, 302, r.content.decode()[:3000])
+		self.assertTrue(surowe(self.dd.pk, "kontakt_alarmowy").startswith(sz.PREFIKS))
+		d = Dane_Dodatkowe.objects.get()
+		d.odszyfruj(klucze.klucz_rejsu(r.wsgi_request, self.rejs))
+		self.assertEqual((d.kontakt_alarmowy, d.poz1), ("Jan Nowak", PESEL_OK))
+
 	def test_zmiana_wlasnego_hasla_zachowuje_dostep(self):
 		self.wlacz()
 		r = self.client.post(reverse("admin:password_change"), {"old_password": HASLO_ADMINA, "new_password1": "Nowe-haslo-zm-2026", "new_password2": "Nowe-haslo-zm-2026"})

@@ -6,10 +6,11 @@ Role to grupy Django, zakładane i uzgadniane po każdej migracji (ustaw_role):
 - Księgowy: wpłaty i płatności PayU, bez danych wrażliwych i o zdrowiu;
 - Operator: podgląd wszystkich rejsów, uczestników, wacht i wpłat, bez
   edycji i bez danych wrażliwych;
-- Kapitan: tylko swoje rejsy (pole „kapitan” przy rejsie); zakłada rejsy
-  (zostaje ich kapitanem) i zmienia swoje, podgląd załogi, dane wrażliwe
-  swojej załogi; podgląd wpłat i płatności PayU swoich rejsów oraz szablonów
-  maili;
+- Kapitan: tylko swoje rejsy (pole „kapitan” przy rejsie), w nich pełny
+  dostęp, także po zakończeniu rejsu: zakłada rejsy (zostaje ich kapitanem),
+  zmienia i usuwa je, zmienia i usuwa zgłoszenia, wachty i ogłoszenia, wpisuje
+  i poprawia wpłaty, zmienia dane wrażliwe swojej załogi; poprawia szablony
+  maili i stanowiska;
 - Podgląd archiwum: podgląd zakończonych rejsów.
 Dane wrażliwe (PESEL, dokumenty) widzi tylko kapitan swojego rejsu i
 superużytkownik (główny administrator).
@@ -42,8 +43,9 @@ UPRAWNIENIA_ROL = {
 		"rejs": (_V,), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "wplata": (_V,), "platnoscpayu": (_V,),
 	},
 	KAPITAN: {
-		"rejs": (_V, _A, _C), "rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,),
-		"dane_dodatkowe": (_V,), "wplata": (_V,), "platnoscpayu": (_V,), "szablonmaila": (_V,),
+		"rejs": (_V, _A, _C, _D), "rejsarchiwalny": (_V, _C), "zgloszenie": (_V, _A, _C, _D), "wachta": (_V, _A, _C, _D),
+		"ogloszenie": (_V, _A, _C, _D), "dane_dodatkowe": (_V, _C), "wplata": (_V, _A, _C), "platnoscpayu": (_V,),
+		"stanowisko": (_V, _A, _C), "szablonmaila": (_V, _C),
 	},
 	PODGLAD_ARCHIWUM: {"rejsarchiwalny": (_V,), "zgloszenie": (_V,), "wachta": (_V,), "ogloszenie": (_V,)},
 }
@@ -133,5 +135,10 @@ def moze_dane_wrazliwe(user, rejs):
 	return rejs.kapitanowie.filter(pk=user.pk).exists()
 
 
-def moze_edytowac_archiwum(user):
-	return jest_administratorem(user)
+def moze_edytowac_archiwum(user, rejs=None):
+	"""Administrator wszystkie zakończone rejsy, kapitan swoje."""
+	if jest_administratorem(user):
+		return True
+	if rejs is None or KAPITAN not in role(user):
+		return False
+	return rejs.kapitanowie.filter(pk=user.pk).exists()

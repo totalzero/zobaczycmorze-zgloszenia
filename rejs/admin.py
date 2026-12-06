@@ -57,7 +57,16 @@ class ZakresRejsowMixin:
 		if obj is None or not self.archiwum_tylko_podglad:
 			return False
 		rejs = self._rejs_obiektu(obj)
-		return rejs is not None and rejs.archiwalny and not uprawnienia.moze_edytowac_archiwum(request.user)
+		return rejs is not None and rejs.archiwalny and not uprawnienia.moze_edytowac_archiwum(request.user, rejs)
+
+	def formfield_for_foreignkey(self, db_field, request, **kwargs):
+		# kapitan przypina wachty, ogłoszenia i wpłaty tylko do swoich rejsów
+		if not uprawnienia.widzi_wszystkie_rejsy(request.user):
+			if db_field.name == "rejs" and "queryset" not in kwargs:
+				kwargs["queryset"] = uprawnienia.widoczne_rejsy(request.user)
+			elif db_field.name == "zgloszenie" and db_field.related_model is Zgloszenie and "queryset" not in kwargs:
+				kwargs["queryset"] = Zgloszenie.objects.filter(rejs__in=uprawnienia.widoczne_rejsy(request.user))
+		return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 	def has_change_permission(self, request, obj=None):
 		if self._zablokowany(request, obj):
@@ -684,7 +693,7 @@ class RejsyAdmin(RejsAdminBazowy):
 
 @admin.register(RejsArchiwalny)
 class RejsArchiwalnyAdmin(RejsAdminBazowy):
-	"""Rejsy zakończone: tylko podgląd (zmiany tylko rola Administrator)."""
+	"""Rejsy zakończone: tylko podgląd (zmiany: Administrator, kapitan swoich)."""
 
 	list_display = ["nazwa", "od", "do", "start", "koniec", "kapitan"]
 
@@ -695,7 +704,9 @@ class RejsArchiwalnyAdmin(RejsAdminBazowy):
 		return False
 
 	def has_change_permission(self, request, obj=None):
-		return uprawnienia.moze_edytowac_archiwum(request.user)
+		if obj is None:
+			return uprawnienia.jest_administratorem(request.user) or uprawnienia.KAPITAN in uprawnienia.role(request.user)
+		return uprawnienia.moze_edytowac_archiwum(request.user, obj)
 
 	def has_delete_permission(self, request, obj=None):
 		return False
@@ -887,9 +898,10 @@ class Dane_DodatkoweAdmin(ZakresRejsowMixin, admin.ModelAdmin):
 		return self.PELNE if self._pelny_dostep(request, obj) else self.MASKOWANE
 
 	def get_readonly_fields(self, request, obj=None):
-		# po włączeniu szyfrowania danych nie poprawia się w panelu (robi to uczestnik)
-		if self._pelny_dostep(request, obj) and request.user.is_superuser and not hasattr(obj.zgloszenie.rejs, "klucz"):
-			return ("braki_opis",)
+		# zaszyfrowane dane poprawia się tylko po odszyfrowaniu (konto ma klucz rejsu);
+		# zapis szyfruje je z powrotem kluczem publicznym rejsu
+		if self._pelny_dostep(request, obj) and not obj.zaszyfrowane:
+			return ("zgloszenie", "braki_opis")
 		return self.get_fields(request, obj)
 
 	def has_add_permission(self, request):

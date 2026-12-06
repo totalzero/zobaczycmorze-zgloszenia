@@ -98,8 +98,8 @@ class RoleTests(TestCase):
 		html = self.client.get(reverse("admin:rejs_rejs_changelist")).content.decode()
 		self.assertIn("Rejs kapitana", html)
 
-	def test_kapitan_widzi_ksiegowosc_swoich_rejsow_i_szablony(self):
-		from rejs.models import PlatnoscPayU, SzablonMaila
+	def test_kapitan_pelny_dostep_do_swoich_rejsow(self):
+		from rejs.models import SzablonMaila
 
 		w_a = Wplata.objects.create(zgloszenie=self.zgl_a, kwota=Decimal("100"))
 		w_b = Wplata.objects.create(zgloszenie=self.zgl_b, kwota=Decimal("200"))
@@ -107,17 +107,32 @@ class RoleTests(TestCase):
 		html = self.client.get(reverse("admin:rejs_wplata_changelist") + "?okres=wszystkie").content.decode()
 		self.assertIn(f"/admin/rejs/wplata/{w_a.pk}/change/", html)
 		self.assertNotIn(f"/admin/rejs/wplata/{w_b.pk}/change/", html)
-		r = self.client.get(reverse("admin:rejs_wplata_change", args=[w_a.pk]))
-		self.assertEqual(r.status_code, 200)
-		self.assertNotContains(r, 'name="_save"')
-		self.assertEqual(self.client.post(reverse("admin:rejs_wplata_change", args=[w_a.pk]), {"kwota": "999"}).status_code, 403)
-		self.assertEqual(self.client.get(reverse("admin:rejs_wplata_add")).status_code, 403)
+		self.assertNotEqual(self.client.get(reverse("admin:rejs_wplata_change", args=[w_b.pk])).status_code, 200)
+		# wpłata do swojego zgłoszenia tak, do cudzego nie
+		dane = {"zgloszenie": self.zgl_a.pk, "kwota": "300", "rodzaj": "wplata", "data_0": dzis().isoformat(), "data_1": "12:00:00", "opis": "przelew"}
+		self.assertEqual(self.client.post(reverse("admin:rejs_wplata_add"), dane).status_code, 302)
+		self.assertEqual(self.client.post(reverse("admin:rejs_wplata_add"), {**dane, "zgloszenie": self.zgl_b.pk}).status_code, 200)
+		self.assertFalse(Wplata.objects.filter(zgloszenie=self.zgl_b, kwota=300).exists())
 		self.assertEqual(self.client.get(reverse("admin:rejs_platnoscpayu_changelist")).status_code, 200)
+		# szablony maili
 		szablon = SzablonMaila.objects.get(kod=SzablonMaila.WPLATA)
-		r = self.client.get(reverse("admin:rejs_szablonmaila_change", args=[szablon.pk]))
-		self.assertEqual(r.status_code, 200)
-		self.assertNotContains(r, 'name="_save"')
-		self.assertEqual(self.client.get(reverse("admin:rejs_szablonmaila_changelist")).status_code, 200)
+		r = self.client.post(reverse("admin:rejs_szablonmaila_change", args=[szablon.pk]), {"temat": "Dziękujemy za wpłatę", "tresc": "Dzień dobry {{ imie }}"})
+		self.assertEqual(r.status_code, 302)
+		self.assertEqual(SzablonMaila.objects.get(pk=szablon.pk).temat, "Dziękujemy za wpłatę")
+		# zgłoszenia swojego rejsu: zmiana i usuwanie, cudzych nie
+		r = self.client.get(reverse("admin:rejs_zgloszenie_change", args=[self.zgl_a.pk]))
+		self.assertContains(r, 'name="_save"')
+		self.assertEqual(self.client.get(reverse("admin:rejs_zgloszenie_delete", args=[self.zgl_a.pk])).status_code, 200)
+		self.assertNotEqual(self.client.get(reverse("admin:rejs_zgloszenie_delete", args=[self.zgl_b.pk])).status_code, 200)
+
+	def test_kapitan_zmienia_swoj_zakonczony_rejs(self):
+		self.archiwalny.kapitanowie.add(self.kapitan)
+		self.client.force_login(self.kapitan)
+		self.assertContains(self.client.get(reverse("admin:rejs_rejsarchiwalny_change", args=[self.archiwalny.pk])), 'name="_save"')
+		self.assertContains(self.client.get(reverse("admin:rejs_zgloszenie_change", args=[self.zgl_old.pk])), 'name="_save"')
+		inny = konto("kapitan2", uprawnienia.KAPITAN)
+		self.client.force_login(inny)
+		self.assertNotEqual(self.client.get(reverse("admin:rejs_rejsarchiwalny_change", args=[self.archiwalny.pk])).status_code, 200)
 
 	def test_kapitan_nie_zmienia_cudzego_rejsu(self):
 		self.client.force_login(self.kapitan)
