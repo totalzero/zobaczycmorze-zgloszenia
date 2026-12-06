@@ -218,6 +218,20 @@ class SzablonMailaForm(forms.ModelForm):
 		fields = ("temat", "tresc")
 		widgets = {"tresc": forms.Textarea(attrs={"rows": 24, "cols": 100})}
 
+	def __init__(self, *args, **kwargs):
+		super().__init__(*args, **kwargs)
+		# puste pola pokazują treść domyślną z pliku; po zapisie trafia ona do panelu
+		from .szablony_domyslne import DOMYSLNE
+
+		domyslne = DOMYSLNE.get(self.instance.kod)
+		if not domyslne:
+			return
+		for pole, wartosc in zip(("temat", "tresc"), domyslne):
+			if not (getattr(self.instance, pole, "") or "").strip():
+				self.initial[pole] = wartosc
+				f = self.fields[pole]
+				f.help_text = (f.help_text + " " if f.help_text else "") + "Wpisano treść domyślną z pliku."
+
 	def clean(self):
 		cleaned = super().clean()
 		for pole in ("temat", "tresc"):
@@ -228,9 +242,24 @@ class SzablonMailaForm(forms.ModelForm):
 		return cleaned
 
 
+@admin.action(description="Przywróć treść domyślną z pliku (zastępuje zmiany z panelu)", permissions=["change"])
+def przywroc_domyslne(modeladmin, request, queryset):
+	from .szablony_domyslne import DOMYSLNE
+
+	n = 0
+	for s in queryset:
+		if s.kod in DOMYSLNE:
+			s.temat, s.tresc = DOMYSLNE[s.kod]
+			s.save()
+			n += 1
+	dziennik.zapisz("akcja", f"Przywrócono treść domyślną szablonów maili: {n}", request=request)
+	modeladmin.message_user(request, f"Przywrócono treść domyślną: {n}.")
+
+
 @admin.register(SzablonMaila)
 class SzablonMailaAdmin(admin.ModelAdmin):
 	form = SzablonMailaForm
+	actions = [przywroc_domyslne]
 	list_display = ("__str__", "temat", "zmieniono")
 	readonly_fields = ("rodzaj", "zmienne", "podglad", "zmieniono")
 	fields = ("rodzaj", "temat", "tresc", "zmienne", "podglad", "zmieniono")

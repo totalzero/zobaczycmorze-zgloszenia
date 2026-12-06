@@ -15,6 +15,10 @@ class RejsConfig(AppConfig):
 
 		from django.db.models.signals import post_migrate
 
+		from rejs.szablony_domyslne import uzupelnij_szablony
 		from rejs.uprawnienia import ustaw_role
 
 		post_migrate.connect(lambda sender, **kw: ustaw_role() if sender.name == "rejs" else None, weak=False, dispatch_uid="rejs-role")
+		post_migrate.connect(
+			lambda sender, **kw: uzupelnij_szablony() if sender.name == "rejs" else None, weak=False, dispatch_uid="rejs-szablony"
+		)

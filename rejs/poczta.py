@@ -160,10 +160,12 @@ def przygotuj(kod=None, zmienne=None, temat=None, tresc=None):
 	zmienne = {**zmienne_fundacji(u), **(zmienne or {})}
 	if temat is None or tresc is None:
 		szablon = SzablonMaila.objects.filter(kod=kod).first()
-		if szablon is not None:
-			temat_s, tresc_s = szablon.temat, szablon.tresc
-		else:
-			temat_s, tresc_s = DOMYSLNE[kod]
+		temat_s, tresc_s = DOMYSLNE[kod]
+		# puste pole w panelu: treść domyślna z pliku
+		if szablon is not None and (szablon.temat or "").strip():
+			temat_s = szablon.temat
+		if szablon is not None and (szablon.tresc or "").strip():
+			tresc_s = szablon.tresc
 		temat = temat if temat is not None else temat_s
 		tresc = tresc if tresc is not None else tresc_s
 	temat_gotowy = " ".join(renderuj(temat, zmienne).split())

@@ -194,3 +194,24 @@ Uzupełnisz je na stronie zgłoszenia:
 {{ link }}""",
 	),
 }
+
+
+def uzupelnij_szablony(**kwargs):
+	"""Zakłada brakujące szablony i wypełnia puste pola treścią z tego pliku
+	(po każdej migracji, czyli przy każdym wdrożeniu). Poprawionych w panelu
+	treści nie rusza."""
+	from .dziennik import wylaczony
+	from .models import SzablonMaila
+
+	with wylaczony():
+		for kod, (temat, tresc) in DOMYSLNE.items():
+			s, nowy = SzablonMaila.objects.get_or_create(kod=kod, defaults={"temat": temat, "tresc": tresc})
+			if nowy:
+				continue
+			zmiany = {}
+			if not (s.temat or "").strip():
+				zmiany["temat"] = temat
+			if not (s.tresc or "").strip():
+				zmiany["tresc"] = tresc
+			if zmiany:
+				SzablonMaila.objects.filter(pk=s.pk).update(**zmiany)

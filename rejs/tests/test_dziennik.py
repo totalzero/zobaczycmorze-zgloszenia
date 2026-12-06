@@ -163,6 +163,31 @@ class UstawieniaPaneluTests(TestCase):
 		self.assertEqual(mail.outbox[-1].subject, "Dziękujemy, Jan")
 		self.assertIn("Wpłata 250,00 zł na Rejs testowy.", mail.outbox[-1].body)
 
+	def test_szablony_z_pliku_w_panelu(self):
+		from rejs.szablony_domyslne import DOMYSLNE, uzupelnij_szablony
+
+		# brakujący szablon zakłada się, pusty wypełnia, poprawiony zostaje
+		SzablonMaila.objects.filter(kod="zwrot").delete()
+		SzablonMaila.objects.filter(kod="wplata").update(temat="", tresc="")
+		SzablonMaila.objects.filter(kod="wachta").update(temat="Mój temat")
+		uzupelnij_szablony()
+		self.assertEqual(SzablonMaila.objects.get(kod="zwrot").tresc, DOMYSLNE["zwrot"][1])
+		self.assertEqual(SzablonMaila.objects.get(kod="wplata").temat, DOMYSLNE["wplata"][0])
+		self.assertEqual(SzablonMaila.objects.get(kod="wachta").temat, "Mój temat")
+		# pusty szablon: panel pokazuje treść z pliku, mail też z niej idzie
+		s = SzablonMaila.objects.get(kod="wplata")
+		SzablonMaila.objects.filter(pk=s.pk).update(tresc="")
+		r = self.client.get(reverse("admin:rejs_szablonmaila_change", args=[s.pk]))
+		self.assertEqual(r.context["adminform"].form.initial["tresc"], DOMYSLNE["wplata"][1])
+		self.assertContains(r, "Wpisano treść domyślną z pliku.")
+		zgl = utworz_zgloszenie(self.rejs)
+		Wplata.objects.create(zgloszenie=zgl, kwota=Decimal("250"))
+		self.assertIn("250,00", mail.outbox[-1].body)
+		# przywrócenie treści domyślnej
+		SzablonMaila.objects.filter(pk=s.pk).update(temat="x", tresc="y")
+		self.client.post(reverse("admin:rejs_szablonmaila_changelist"), {"action": "przywroc_domyslne", "_selected_action": [s.pk]})
+		self.assertEqual(SzablonMaila.objects.get(pk=s.pk).tresc, DOMYSLNE["wplata"][1])
+
 	def test_zly_szablon_odrzucony(self):
 		s = SzablonMaila.objects.get(kod="wplata")
 		r = self.client.post(reverse("admin:rejs_szablonmaila_change", args=[s.pk]), {"temat": "x", "tresc": "{% if %}"})
