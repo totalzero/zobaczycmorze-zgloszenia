@@ -98,6 +98,27 @@ class RoleTests(TestCase):
 		html = self.client.get(reverse("admin:rejs_rejs_changelist")).content.decode()
 		self.assertIn("Rejs kapitana", html)
 
+	def test_kapitan_widzi_ksiegowosc_swoich_rejsow_i_szablony(self):
+		from rejs.models import PlatnoscPayU, SzablonMaila
+
+		w_a = Wplata.objects.create(zgloszenie=self.zgl_a, kwota=Decimal("100"))
+		w_b = Wplata.objects.create(zgloszenie=self.zgl_b, kwota=Decimal("200"))
+		self.client.force_login(self.kapitan)
+		html = self.client.get(reverse("admin:rejs_wplata_changelist") + "?okres=wszystkie").content.decode()
+		self.assertIn(f"/admin/rejs/wplata/{w_a.pk}/change/", html)
+		self.assertNotIn(f"/admin/rejs/wplata/{w_b.pk}/change/", html)
+		r = self.client.get(reverse("admin:rejs_wplata_change", args=[w_a.pk]))
+		self.assertEqual(r.status_code, 200)
+		self.assertNotContains(r, 'name="_save"')
+		self.assertEqual(self.client.post(reverse("admin:rejs_wplata_change", args=[w_a.pk]), {"kwota": "999"}).status_code, 403)
+		self.assertEqual(self.client.get(reverse("admin:rejs_wplata_add")).status_code, 403)
+		self.assertEqual(self.client.get(reverse("admin:rejs_platnoscpayu_changelist")).status_code, 200)
+		szablon = SzablonMaila.objects.get(kod=SzablonMaila.WPLATA)
+		r = self.client.get(reverse("admin:rejs_szablonmaila_change", args=[szablon.pk]))
+		self.assertEqual(r.status_code, 200)
+		self.assertNotContains(r, 'name="_save"')
+		self.assertEqual(self.client.get(reverse("admin:rejs_szablonmaila_changelist")).status_code, 200)
+
 	def test_kapitan_nie_zmienia_cudzego_rejsu(self):
 		self.client.force_login(self.kapitan)
 		self.assertNotEqual(self.client.get(reverse("admin:rejs_rejs_change", args=[self.rejs_b.pk])).status_code, 200)
