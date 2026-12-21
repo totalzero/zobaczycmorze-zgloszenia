@@ -139,6 +139,10 @@
 
 <h3>Płatności przez PayU</h3>
 <p>Uczestnik płaci sam na swojej stronie zgłoszenia przyciskiem „Opłać zaliczkę” (dopóki nie wpłaci zaliczki), a po zakwalifikowaniu przyciskiem „Opłać pozostałą kwotę”. Po udanej płatności wpłata zapisuje się sama, z rodzajem „payu”, a uczestnik dostaje mail z potwierdzeniem. Nic nie musisz robić. Wpłat z PayU nie da się zmieniać ręcznie. Wszystkie próby płatności, także nieudane, są w dziale „Płatności PayU”, do porównania z wyciągiem.</p>
+<p>Przycisk płatności widzą uczestnicy tylko wtedy, gdy w „Ustawieniach” są klucze PayU i połączenie zostało sprawdzone. Gdy płatności są wyłączone, uczestnik płaci przelewem. Przy zgłoszeniu z rezygnacją, na liście rezerwowej, odrzuconym i po rejsie płatność przez PayU nie jest możliwa.</p>
+<p>Gdy uczestnik zacznie płatność drugi raz, poprzednia nieopłacona płatność jest anulowana w PayU, żeby nie zapłacił podwójnie. Jeśli PayU nie da znać o płatności, platforma co kwadrans sama pyta PayU o płatności w toku. W panelu PayU każda płatność ma numer w postaci ZM-numer zgłoszenia-numer płatności, co ułatwia porównanie z naszą listą.</p>
+<h3>Zwroty</h3>
+<p>Zwrot pieniędzy robi się w panelu PayU. Gdy PayU potwierdzi zwrot, platforma zapisuje go w „Dzienniku zdarzeń” (kategoria „płatność”). Kwotę zwrotu trzeba jeszcze wpisać ręcznie w zgłoszeniu jako wpłatę rodzaju „Zwrot”, wtedy uczestnik dostanie mail o zwrocie.</p>
 
 <h3>Wpisanie przelewu albo wpłaty gotówką</h3>
 <ol>
@@ -261,7 +265,7 @@
 <p>Gdy ktoś przestaje współpracować z fundacją, otwórz jego konto, odznacz „Aktywny” i zapisz. Kont się nie usuwa, żeby został ślad w dzienniku. Kapitana usuń też z listy kapitanów przy jego rejsach.</p>
 
 <h3>Inne działy administratora</h3>
-<p>„Ustawienia”: dane fundacji wstawiane do maili, adresy, konto bankowe, klucze PayU i poczta. Przyciski „Wyślij mail testowy” i „Sprawdź połączenie z PayU” pozwalają sprawdzić, czy wysyłka i płatności działają.</p>
+<p>„Ustawienia”: dane fundacji wstawiane do maili, adresy, konto bankowe, klucze PayU i poczta. Przyciski „Wyślij mail testowy” i „Sprawdź połączenie z PayU” pozwalają sprawdzić, czy wysyłka i płatności działają. Płatności PayU włączają się dla uczestników dopiero po udanym sprawdzeniu połączenia; zapis nowych kluczy w Ustawieniach sprawdza je sam, a po każdej zmianie kluczy albo środowiska płatności wyłączają się do ponownego sprawdzenia.</p>
 <p>„Szablony maili”: treść każdego maila wysyłanego automatycznie (potwierdzenie, zakwalifikowanie, wachta, wpłata, ponaglenia i inne). Przy każdym szablonie jest lista dostępnych zmiennych i podgląd z przykładowymi danymi. Szablony może poprawiać też koordynator i kapitan. Każdy szablon ma od początku wpisaną treść domyślną, więc wystarczy ją poprawić, nie trzeba pisać od nowa. Jeśli wyczyścisz pole, panel znów podstawi treść domyślną. Żeby cofnąć swoje zmiany, zaznacz szablon na liście, wybierz akcję „Przywróć treść domyślną z pliku” i naciśnij „Wykonaj”.</p>
 <p>„Stanowiska na rejsie”: lista stanowisk do wyboru w zgłoszeniu, z nazwą angielską do Crew List.</p>
 <p>„Maile wychodzące”: wszystkie maile ze stanem wysyłki (rozdział 10). „Dziennik zdarzeń”: kto, co i kiedy zmienił, łącznie z podglądami danych wrażliwych i pobraniami raportów.</p>

@@ -183,7 +183,11 @@ class PayUWebhookTests(TestCase):
 		self.assertEqual(self.wplaty().count(), 0)
 
 	def test_waiting_for_confirmation(self):
-		self.wyslij(self.body("WAITING_FOR_CONFIRMATION"))
+		# odbiór się nie udał (np. PayU niedostępne): płatność zostaje WAITING, bez wpłaty
+		with mock.patch("rejs.views_payu.PayUClient") as k:
+			k.return_value.capture_order.side_effect = Exception("PayU niedostępne")
+			with self.assertLogs("rejs.platnosci", level="ERROR"):
+				self.wyslij(self.body("WAITING_FOR_CONFIRMATION"))
 		self.platnosc.refresh_from_db()
 		self.assertEqual(self.platnosc.status, PlatnoscPayU.STATUS_WAITING)
 		self.assertEqual(self.wplaty().count(), 0)

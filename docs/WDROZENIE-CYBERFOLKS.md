@@ -44,6 +44,7 @@ Na serwerze migracje były spłaszczone do jednej 0001_initial. Struktura bazy j
 5. konwersja tabel do utf8mb4 (emoji w treściach): ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 6. collectstatic, touch tmp/restart.txt, sprawdzenie strony i panelu;
 7. cron: `*/5 * * * * cd <aplikacja> && <venv>/bin/python manage.py wyslij_maile` (kolejka maili).
+8. cron: `*/15 * * * * cd <aplikacja> && <venv>/bin/python manage.py uzgodnij_payu` (płatności PayU, o których nie przyszło powiadomienie; bez kluczy PayU nic nie robi).
 
 ## Kolejne aktualizacje
 ```

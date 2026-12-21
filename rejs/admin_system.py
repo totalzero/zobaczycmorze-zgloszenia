@@ -152,6 +152,9 @@ class UstawieniaAdmin(admin.ModelAdmin):
 			**(extra_context or {}),
 			"szyfrowanie_wlaczono": u.szyfrowanie_wlaczono,
 			"klucz_odblokowany": szyfrowanie.z_sesji(request) is not None,
+			"payu_wlaczone": konfiguracja.payu_wlaczone(u),
+			"payu_komplet": konfiguracja.payu_komplet(u),
+			"payu_sprawdzono": u.payu_sprawdzono,
 		}
 		return super().change_view(request, object_id, form_url, extra_context)
 
@@ -198,16 +201,19 @@ class UstawieniaAdmin(admin.ModelAdmin):
 	def test_payu(self, request):
 		if request.method != "POST" or not tylko_administrator(request):
 			return redirect(reverse("admin:rejs_ustawienia_change", args=[1]))
-		from .payu import PayUClient
-
-		try:
-			PayUClient().get_token()
-		except Exception as e:
-			messages.error(request, f"PayU: nie udało się zalogować ({type(e).__name__}: {e}). Sprawdź POS ID, client_id, client_secret i środowisko.")
-		else:
-			messages.success(request, f"PayU: połączenie działa (środowisko {konfiguracja.payu()['ENV']}).")
-		dziennik.zapisz("akcja", "Sprawdzono połączenie z PayU", request=request)
+		ok, komunikat = konfiguracja.sprawdz_payu()
+		(messages.success if ok else messages.error)(request, komunikat)
+		dziennik.zapisz("akcja", f"Sprawdzono połączenie z PayU: {'działa' if ok else 'błąd'}", request=request)
 		return redirect(reverse("admin:rejs_ustawienia_change", args=[1]))
+
+	def save_model(self, request, obj, form, change):
+		super().save_model(request, obj, form, change)
+		# po zmianie kluczy albo środowiska PayU sprawdzamy połączenie od razu:
+		# płatności włączają się tylko na sprawdzonych kluczach
+		if konfiguracja.payu_komplet(obj) and not konfiguracja.payu_zweryfikowane(obj):
+			ok, komunikat = konfiguracja.sprawdz_payu(obj)
+			(messages.success if ok else messages.warning)(request, komunikat)
+			dziennik.zapisz("akcja", f"Sprawdzono połączenie z PayU po zapisie ustawień: {'działa' if ok else 'błąd'}", request=request)
 
 
 # ---------- szablony maili ----------

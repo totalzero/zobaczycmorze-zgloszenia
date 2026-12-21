@@ -10,6 +10,11 @@
     <input type="email" id="adres-testowy" name="adres" value="{{ request.user.email }}" required>
     <button type="submit">Wyślij mail testowy</button>
   </form>
+  <p id="payu-stan"><strong>Płatności PayU dla uczestników: {% if payu_wlaczone %}włączone{% else %}wyłączone{% endif %}.</strong>
+  {% if payu_wlaczone %}Połączenie sprawdzone {{ payu_sprawdzono|date:"d.m.Y H:i" }}.
+  {% elif payu_komplet %}Klucze są wpisane, ale połączenie nie zostało sprawdzone albo się nie udało. Naciśnij „Sprawdź połączenie z PayU”.
+  {% else %}Brakuje kluczy PayU. Uczestnicy nie widzą przycisku płatności, mogą płacić przelewem.{% endif %}</p>
+  <p>Przycisk płatności pojawia się uczestnikom dopiero po udanym sprawdzeniu połączenia. Zapis nowych kluczy w panelu sprawdza połączenie sam; po zmianie kluczy w pliku .env trzeba nacisnąć przycisk.</p>
   <form method="post" action="{% url 'admin:rejs_ustawienia_test_payu' %}">
     {% csrf_token %}
     <button type="submit">Sprawdź połączenie z PayU</button>

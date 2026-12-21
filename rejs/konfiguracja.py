@@ -131,9 +131,68 @@ def payu(u=None):
 	}
 
 
-def payu_wlaczone(u=None):
+def payu_komplet(u=None):
+	"""Wszystkie cztery klucze PayU są wpisane (w panelu albo w .env)."""
 	p = payu(u)
 	return all((p.get(k) or "").strip() for k in ("CLIENT_ID", "CLIENT_SECRET", "POS_ID", "WEBHOOK_SECRET"))
+
+
+def payu_odcisk(u=None):
+	"""Skrót bieżącej konfiguracji PayU (z sekretami, z kluczem aplikacji).
+
+	Zapamiętany po udanym sprawdzeniu połączenia; każda zmiana kluczy albo
+	środowiska daje inny odcisk i PayU wyłącza się do ponownego sprawdzenia.
+	"""
+	import hashlib
+	import hmac
+
+	p = payu(u)
+	tekst = "|".join((p.get(k) or "").strip() for k in ("ENV", "POS_ID", "CLIENT_ID", "CLIENT_SECRET", "WEBHOOK_SECRET"))
+	return hmac.new(settings.SECRET_KEY.encode(), tekst.encode(), hashlib.sha256).hexdigest()
+
+
+def payu_zweryfikowane(u=None):
+	u = u or ustawienia()
+	return bool(u.payu_odcisk) and hmac_rowne(u.payu_odcisk, payu_odcisk(u))
+
+
+def hmac_rowne(a, b):
+	import hmac
+
+	return hmac.compare_digest(a or "", b or "")
+
+
+def payu_wlaczone(u=None):
+	"""Płatności PayU dostępne dla uczestników: klucze wpisane i połączenie
+	z PayU sprawdzone na tych właśnie kluczach (same niepuste pola nie
+	wystarczą, np. zaślepki w .env)."""
+	u = u or ustawienia()
+	return payu_komplet(u) and payu_zweryfikowane(u)
+
+
+def sprawdz_payu(u=None):
+	"""Loguje się do PayU bieżącymi kluczami. Po sukcesie zapamiętuje odcisk
+	(PayU włączone), po porażce go czyści. Zwraca (ok, komunikat)."""
+	from django.utils import timezone
+
+	from .payu import PayUClient
+
+	u = u or ustawienia()
+	if not payu_komplet(u):
+		ok, komunikat = False, "PayU: brak kompletu kluczy (POS ID, client_id, client_secret, drugi klucz MD5). Płatności są wyłączone."
+	else:
+		try:
+			PayUClient().get_token()
+		except Exception as e:
+			ok, komunikat = False, f"PayU: nie udało się zalogować ({type(e).__name__}: {e}). Sprawdź POS ID, client_id, client_secret i środowisko. Płatności są wyłączone."
+		else:
+			ok, komunikat = True, f"PayU: połączenie działa (środowisko {payu(u)['ENV']}). Płatności są włączone dla uczestników."
+	type(u).objects.filter(pk=u.pk).update(
+		payu_odcisk=payu_odcisk(u) if ok else "",
+		payu_sprawdzono=timezone.now(),
+	)
+	u.payu_odcisk = payu_odcisk(u) if ok else ""
+	return ok, komunikat
 
 
 # ---------- raporty o błędach ----------

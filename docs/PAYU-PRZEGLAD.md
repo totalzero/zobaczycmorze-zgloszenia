@@ -12,6 +12,10 @@ Rdzeń jest zrobiony porządnie: kwota zawsze z bazy, podpis powiadomień liczon
 
 Klucze PayU w .env to zaślepki (abcdef i 999999), PAYU_ENV=sandbox. Ponieważ panel uznaje PayU za włączone, gdy pola są niepuste, uczestnicy widzą przycisk „Opłać zaliczkę przez PayU”, a po kliknięciu dostają błąd. Już się zdarzyło: 6.12 i 8.12 cztery próby zapłaty zaliczki 1000 zł (status CANCELED, bez zamówienia w PayU). W bazie jest też 227 starych płatności NEW z marca do sierpnia 2026 (56 zgłoszeń), żadna z numerem zamówienia PayU, i zero wpłat PayU: w starej wersji PayU na produkcji nigdy nie zadziałało.
 
+## Stan 21.12.2026 wieczór
+
+Zaślepki kluczy usunięte z .env na produkcji (kopia ~/kopie/env-przed-payu-2026-12-21), przycisk PayU zniknął. Usunięta też stara sklejona linia PAYU_API_URL=…SECRET_KEY=… (nieużywana). Punkty 1–12 zrobione w kodzie z testami (263 testy). Punkt 4: zwrot trafia do Dziennika zdarzeń, wpis „Zwrot” w zgłoszeniu dalej ręcznie. Punkt 9: platforma sama odbiera płatności WAITING_FOR_CONFIRMATION, więc autoodbiór w punkcie PayU nie jest konieczny (ale zalecany). Nowy cron: manage.py uzgodnij_payu co 15 minut. Zostały punkty 13–16 i sprawy po stronie fundacji.
+
 ## Lista poprawek
 
 ### Pilne (przed podpięciem prawdziwych kluczy, część od razu)

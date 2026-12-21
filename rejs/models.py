@@ -718,6 +718,8 @@ class Ustawienia(models.Model):
 	payu_client_id = models.CharField(max_length=100, blank=True, verbose_name="PayU: client_id (OAuth)")
 	payu_client_secret = EncryptedTextField(blank=True, default="", verbose_name="PayU: client_secret (OAuth)")
 	payu_drugi_klucz = EncryptedTextField(blank=True, default="", verbose_name="PayU: drugi klucz (MD5)")
+	payu_odcisk = models.CharField(max_length=64, blank=True, default="", editable=False)
+	payu_sprawdzono = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="ostatnie sprawdzenie połączenia z PayU")
 
 	# strona i RODO
 	site_url = models.URLField(blank=True, verbose_name="adres strony (w linkach w mailach)", help_text="Np. https://zgloszenia.zobaczycmorze.pl. Puste: z .env.")

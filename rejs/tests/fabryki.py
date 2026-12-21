@@ -75,3 +75,12 @@ def dane_formularza(**pola):
 	}
 	dane.update(pola)
 	return {k: v for k, v in dane.items() if v is not None}
+
+
+def wlacz_payu():
+	"""Oznacza bieżące klucze PayU jako sprawdzone (jak po udanym „Sprawdź połączenie”)."""
+	from rejs import konfiguracja
+	from rejs.models import Ustawienia
+
+	u = Ustawienia.biezace()
+	Ustawienia.objects.filter(pk=u.pk).update(payu_odcisk=konfiguracja.payu_odcisk(u))

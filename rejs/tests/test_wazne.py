@@ -16,7 +16,7 @@ from openpyxl import load_workbook
 from rejs.forms import Dane_DodatkoweForm, ZgloszenieForm, sprawdz_pesel
 from rejs.models import Dane_Dodatkowe, DaneNiedostepne, Ogloszenie, PlatnoscPayU, Wplata, Zgloszenie
 from rejs.reports.excel import bezpieczna_wartosc
-from rejs.tests.fabryki import dane_formularza, utworz_rejs, utworz_zgloszenie
+from rejs.tests.fabryki import dane_formularza, utworz_rejs, utworz_zgloszenie, wlacz_payu
 
 PESEL_OK = "90051012345"  # 10.05.1990, poprawna cyfra kontrolna
 PESEL_ZLA_SUMA = "90051012347"
@@ -187,6 +187,7 @@ class ZaplacTests(TestCase):
 		self.rejs = utworz_rejs()
 		self.zgl = utworz_zgloszenie(self.rejs)
 		self.url = reverse("zaplac", kwargs={"token": self.zgl.token, "typ": "zaliczka"})
+		wlacz_payu()
 
 	def klient_payu(self):
 		p = mock.patch("rejs.views_payu.PayUClient")
@@ -263,7 +264,10 @@ class ZaplacTests(TestCase):
 	def test_grosze(self):
 		from rejs.payu import PayUClient
 		with mock.patch("rejs.payu.requests") as req:
-			req.post.return_value.json.side_effect = [{"access_token": "t"}, {"orderId": "1"}]
+			req.post.return_value.json.side_effect = [
+				{"access_token": "t"},
+				{"orderId": "1", "redirectUri": "https://x", "status": {"statusCode": "SUCCESS"}},
+			]
 			PayUClient().create_order(kwota=Decimal("0.10"), opis="x", email="a@b.pl", notify_url="n", continue_url="c")
 			dane = req.post.call_args_list[1].kwargs["json"]
 		self.assertEqual(dane["totalAmount"], 10)
@@ -285,6 +289,7 @@ class PowrotPayUTests(TestCase):
 	"""W5: statusy w toku."""
 
 	def setUp(self):
+		wlacz_payu()
 		self.zgl = utworz_zgloszenie(utworz_rejs())
 		self.p = PlatnoscPayU.objects.create(
 			zgloszenie=self.zgl, typ="zaliczka", kwota=500, payu_order_id="O1", status="PENDING"

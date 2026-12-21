@@ -38,7 +38,7 @@ POLA_UKRYTE = {
 	"user": {"password"},
 }
 # pola pomijane w różnicach (techniczne)
-POLA_POMIJANE = {"last_login", "zmieniono", "mail_potwierdzenia_proba", "smtp_haslo_zmienione", "payu_client_secret_zmieniony", "payu_drugi_klucz_zmieniony"}
+POLA_POMIJANE = {"last_login", "zmieniono", "mail_potwierdzenia_proba", "smtp_haslo_zmienione", "payu_client_secret_zmieniony", "payu_drugi_klucz_zmieniony", "payu_odcisk", "payu_sprawdzono"}
 
 
 def _sledzone():

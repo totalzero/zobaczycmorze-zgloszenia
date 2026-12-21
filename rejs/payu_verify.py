@@ -19,6 +19,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 NAGLOWEK = "OpenPayu-Signature"
+# PayU w części powiadomień używa wariantu z przedrostkiem X-
+NAGLOWEK_ZAPASOWY = "X-OpenPayU-Signature"
 
 # nazwa w nagłówku PayU (bez myślników, wielkie litery) -> nazwa w hashlib
 ALGORYTMY = {
@@ -68,7 +70,7 @@ def verify_payu_signature(request) -> bool:
 	powiadomienia nie wolno przyjąć).
 	"""
 	klucz = drugi_klucz()
-	czesci = rozbierz_naglowek(request.headers.get(NAGLOWEK))
+	czesci = rozbierz_naglowek(request.headers.get(NAGLOWEK) or request.headers.get(NAGLOWEK_ZAPASOWY))
 	otrzymany = czesci.get("signature", "").lower()
 	algorytm = czesci.get("algorithm", "MD5") or "MD5"
 	if not otrzymany:

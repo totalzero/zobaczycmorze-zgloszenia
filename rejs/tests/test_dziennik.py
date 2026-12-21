@@ -1,5 +1,6 @@
 """Dziennik zdarzeń, maile w tabeli Mail, kolejka, ustawienia i szablony z panelu."""
 from datetime import timedelta
+from unittest import mock
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -248,7 +249,17 @@ class UstawieniaPaneluTests(TestCase):
 		u = Ustawienia.biezace()
 		u.payu_pos_id, u.payu_client_id, u.payu_client_secret, u.payu_drugi_klucz = "1", "2", "3", "4"
 		u.save()
+		# same niepuste pola nie włączają płatności, dopiero sprawdzenie połączenia
+		self.assertTrue(konfiguracja.payu_komplet())
+		self.assertFalse(konfiguracja.payu_wlaczone())
+		with mock.patch("rejs.payu.PayUClient.get_token", return_value="t"):
+			ok, _ = konfiguracja.sprawdz_payu()
+		self.assertTrue(ok)
 		self.assertTrue(konfiguracja.payu_wlaczone())
+		u = Ustawienia.biezace()
+		u.payu_client_id = "inny"
+		u.save()
+		self.assertFalse(konfiguracja.payu_wlaczone())
 		self.assertEqual(konfiguracja.payu()["WEBHOOK_SECRET"], "4")
 
 

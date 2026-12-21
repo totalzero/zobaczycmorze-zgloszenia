@@ -80,3 +80,33 @@ def zastosuj_status(platnosc_id, status, total_amount=None, currency=None):
 			return platnosc, False
 		logger.info("PayU: zapisano wpłatę %s zł dla płatności %s", platnosc.kwota, platnosc.pk)
 		return platnosc, True
+
+
+def _status_z_zamowienia(dane):
+	o = dane["orders"][0]
+	return str(o["status"]), o.get("totalAmount"), o.get("currencyCode")
+
+
+def odswiez_z_payu(platnosc, klient):
+	"""Pobiera stan zamówienia z PayU, zapisuje go (z kontrolą kwoty i waluty)
+	i odbiera płatność, jeśli czeka na potwierdzenie. Zwraca płatność."""
+	status, kwota, waluta = _status_z_zamowienia(klient.get_order(platnosc.payu_order_id))
+	platnosc, _ = zastosuj_status(platnosc.pk, status, total_amount=kwota, currency=waluta)
+	return odbierz_jesli_czeka(platnosc, klient)
+
+
+def odbierz_jesli_czeka(platnosc, klient):
+	"""Płatność WAITING_FOR_CONFIRMATION (punkt PayU bez autoodbioru) odbieramy
+	od razu, inaczej PayU po kilku dniach sam ją anuluje."""
+	if platnosc.status != PlatnoscPayU.STATUS_WAITING or not platnosc.payu_order_id:
+		return platnosc
+	try:
+		klient.capture_order(platnosc.payu_order_id)
+		status, kwota, waluta = _status_z_zamowienia(klient.get_order(platnosc.payu_order_id))
+		platnosc, _ = zastosuj_status(platnosc.pk, status, total_amount=kwota, currency=waluta)
+		logger.info("PayU: odebrano płatność %s (zamówienie %s)", platnosc.pk, platnosc.payu_order_id)
+	except NiezgodnaKwota:
+		raise
+	except Exception:
+		logger.exception("PayU: nie udało się odebrać płatności %s", platnosc.pk)
+	return platnosc
