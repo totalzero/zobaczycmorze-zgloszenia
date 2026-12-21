@@ -50,3 +50,15 @@ Zaślepki kluczy usunięte z .env na produkcji (kopia ~/kopie/env-przed-payu-202
 - PayU przy akceptacji sprawdza stronę: regulamin z zasadami płatności i zwrotów, dane fundacji, kontakt, informacja o PayU jako operatorze płatności. Te treści muszą być na zobaczycmorze.pl.
 - Ustalić procedurę zwrotów (zwrot w panelu PayU i wpis „Zwrot” u nas).
 - Pierwsza prawdziwa płatność próbna na małą kwotę, potem zwrot.
+
+## Punkt powrotu (22.12.2026)
+
+Zrobione 21.12: przegląd, zaślepki usunięte z .env produkcji, punkty 1–12 wdrożone (053d8ca), cron uzgodnij_payu co 15 min, test na publicznym sandboksie PayU (założenie, odczyt, anulowanie). PayU na produkcji wyłączone, dopóki nie ma prawdziwych kluczy.
+
+Do zrobienia:
+
+1. Fundacja: umowa z PayU, punkt płatności REST API (Checkout), cztery klucze (POS ID, client_id, client_secret, drugi klucz MD5), środowisko „production”; w punkcie adres powiadomień https://zobaczycmorze.pl/zgloszenia/payu/webhook/ i najlepiej autoodbiór.
+2. Fundacja: regulamin płatności i zwrotów, dane fundacji i informacja o PayU na zobaczycmorze.pl (PayU sprawdza przed akceptacją); procedura zwrotów (zwrot w panelu PayU + ręczny wpis „Zwrot” w zgłoszeniu).
+3. Po otrzymaniu kluczy: wpisać w Ustawieniach (zapis sam sprawdza połączenie), płatność próbna na małą kwotę i zwrot, porównanie z panelem PayU.
+4. Kod, punkty 13–16: sprzątnięcie 227 starych płatności NEW bez zamówienia (po kopii, za zgodą autora), adres IP klienta (REMOTE_ADDR zamiast X-Real-IP na cyber_Folks), testy widoków zapłaty i powrotu (częściowo już są), token OAuth (zostawić).
+5. Do decyzji: czy zwrot z powiadomienia PayU ma sam dopisywać wpis „Zwrot” w zgłoszeniu.
